@@ -27,11 +27,11 @@ export function LoginView({
 
   if (pendingUser && showGuestPortal) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col">
-        <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sticky top-0 z-30">
+      <div className="min-h-screen bg-[#F5F7F6] flex flex-col">
+        <header className="bg-white border-b border-teal-950/10 px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-600 to-emerald-600 flex items-center justify-center shadow-xs shrink-0">
-              <Building2 className="w-4 h-4 text-white" />
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#0A3530] to-[#0D6B60] flex items-center justify-center shadow-xs shrink-0 ring-1 ring-amber-300/40">
+              <Building2 className="w-4 h-4 text-amber-200" />
             </div>
             <div className="min-w-0">
               <div className="text-sm font-semibold text-slate-900 truncate">Xayxana Hotel LTD</div>
@@ -69,9 +69,9 @@ export function LoginView({
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#F5F7F6] flex flex-col lg:flex-row">
       {/* Left Column: Architectural Visual Showcase */}
-      <div className="relative lg:w-7/12 min-h-[320px] lg:min-h-screen bg-slate-900 overflow-hidden flex flex-col justify-between p-8 lg:p-14">
+      <div className="relative lg:w-7/12 min-h-[320px] lg:min-h-screen bg-[#062320] overflow-hidden flex flex-col justify-between p-8 lg:p-14">
         {!heroError ? (
           <img
             src={LOBBY_IMAGE}
@@ -81,15 +81,15 @@ export function LoginView({
             className="absolute inset-0 w-full h-full object-cover"
           />
         ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-800 to-teal-950" />
+          <div className="absolute inset-0 bg-gradient-to-br from-[#062320] via-[#0A3530] to-[#0D5B52]" />
         )}
         <div
-          className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-slate-950/35"
+          className="absolute inset-0 bg-gradient-to-t from-[#062320]/95 via-[#09322D]/60 to-[#062320]/40"
           aria-hidden="true"
         />
 
         <div className="relative z-10 flex items-center gap-3 text-white">
-          <div className="w-10 h-10 rounded-lg bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-sm border border-amber-300/35 flex items-center justify-center">
             <Building2 className="w-5 h-5 text-amber-300" />
           </div>
           <span className="text-lg font-semibold tracking-tight whitespace-nowrap">
@@ -98,36 +98,36 @@ export function LoginView({
         </div>
 
         <div className="relative z-10 max-w-xl mt-12 lg:mt-0">
-          <p className="text-xs font-medium text-amber-200/90 tracking-wide mb-3">
+          <p className="text-xs font-medium text-amber-200 tracking-wide mb-3">
             ລະບົບບໍລິຫານຈັດການໂຮງແຮມ &amp; ບັນຊີຄົບວົງຈອນ
           </p>
           <h1 className="text-3xl lg:text-4xl font-semibold text-white leading-tight [text-wrap:balance] mb-4">
             ການຄຸ້ມຄອງຫ້ອງພັກ 5 ຊັ້ນ ແລະ ລາຍງານການເງິນແບບຄົບວົງຈອນ
           </h1>
-          <p className="text-sm lg:text-base text-slate-200 leading-relaxed mb-8">
+          <p className="text-sm lg:text-base text-teal-100/90 leading-relaxed mb-8">
             ຕິດຕາມສະຖານະຫ້ອງພັກທຸກຊັ້ນແບບ Real-time, ຈັດການການຈອງ Check-In / Check-Out, ບັນທຶກລາຍຮັບ-ລາຍຈ່າຍ ພ້ອມສະຫຼຸບລາຍວັນ ລາຍເດືອນ ແລະ ລາຍປີ ຢູ່ໃນບ່ອນດຽວ.
           </p>
 
           <div className="grid grid-cols-3 gap-4 border-t border-white/15 pt-6 text-white">
             <div>
-              <div className="text-xl font-semibold font-mono tabular-nums">5+ ຊັ້ນ</div>
-              <div className="text-xs text-slate-300 mt-1">ເພີ່ມຊັ້ນ ແລະ ຫ້ອງໄດ້ອິດສະຫຼະ</div>
+              <div className="text-xl font-semibold font-mono tabular-nums text-amber-200">5+ ຊັ້ນ</div>
+              <div className="text-xs text-teal-100/80 mt-1">ເພີ່ມຊັ້ນ ແລະ ຫ້ອງໄດ້ອິດສະຫຼະ</div>
             </div>
             <div>
-              <div className="text-xl font-semibold font-mono tabular-nums">3 ໄລຍະ</div>
-              <div className="text-xs text-slate-300 mt-1">ສະຫຼຸບລາຍວັນ · ເດືອນ · ປີ</div>
+              <div className="text-xl font-semibold font-mono tabular-nums text-amber-200">3 ໄລຍະ</div>
+              <div className="text-xs text-teal-100/80 mt-1">ສະຫຼຸບລາຍວັນ · ເດືອນ · ປີ</div>
             </div>
             <div>
-              <div className="text-xl font-semibold font-mono tabular-nums">Cloud</div>
-              <div className="text-xs text-slate-300 mt-1">ເກັບຂໍ້ມູນປອດໄພໃນ Firebase</div>
+              <div className="text-xl font-semibold font-mono tabular-nums text-amber-200">Cloud</div>
+              <div className="text-xs text-teal-100/80 mt-1">ເກັບຂໍ້ມູນປອດໄພໃນ Firebase</div>
             </div>
           </div>
         </div>
       </div>
 
       {/* Right Column: Gmail Sign-In or Pending Authorization */}
-      <div className="lg:w-5/12 flex items-center justify-center p-6 sm:p-10 lg:p-14 bg-white">
-        <div className="w-full max-w-md">
+      <div className="lg:w-5/12 flex items-center justify-center p-6 sm:p-10 lg:p-14 bg-[#F5F7F6]">
+        <div className="w-full max-w-md bg-white border border-teal-950/10 rounded-2xl p-6 sm:p-8 shadow-sm">
           {!suiteError && (
             <div className="mb-8 rounded-xl overflow-hidden border border-slate-200 aspect-[16/9] bg-slate-100">
               <img
@@ -199,14 +199,14 @@ export function LoginView({
                 type="button"
                 disabled={signingIn}
                 onClick={() => void onSignIn()}
-                className="w-full inline-flex items-center justify-center gap-3 px-5 py-3 bg-teal-700 text-white text-sm font-medium rounded-lg hover:bg-teal-800 disabled:opacity-60 transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-3 px-5 py-3 bg-[#0B4D45] text-white text-sm font-semibold rounded-xl hover:bg-[#093D37] disabled:opacity-60 transition-colors shadow-xs cursor-pointer"
               >
-                <LogIn className="w-4 h-4 shrink-0" />
+                <LogIn className="w-4 h-4 shrink-0 text-amber-300" />
                 <span>{signingIn ? 'ກຳລັງເຂົ້າສູ່ລະບົບ...' : 'ເຂົ້າສູ່ລະບົບດ້ວຍ Google (Gmail)'}</span>
               </button>
 
               <div className="mt-6 pt-5 border-t border-slate-200 flex items-start gap-2.5 text-xs text-slate-500">
-                <ShieldCheck className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
+                <ShieldCheck className="w-4 h-4 text-[#0B4D45] shrink-0 mt-0.5" />
                 <span>
                   ຂໍ້ມູນທັງໝົດຖືກເຂົ້າລະຫັດ ແລະ ເກັບຮັກສາໄວ້ໃນ Google Firebase ຢ່າງປອດໄພ ພ້ອມລະບົບກວດສອບສິດການເຂົ້າເຖິງ.
                 </span>

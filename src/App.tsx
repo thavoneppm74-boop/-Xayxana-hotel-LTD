@@ -209,18 +209,13 @@ function HotelAppShell() {
     nonce: number;
   } | undefined>(undefined);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [sidebarHidden, setSidebarHidden] = useState(false);
   const [quickTxModalType, setQuickTxModalType] = useState<TransactionType | null>(null);
   const [quickBookingModal, setQuickBookingModal] = useState(false);
   const [showHotelPopup, setShowHotelPopup] = useState(false);
   const [showHotelQrModal, setShowHotelQrModal] = useState(false);
   const [showCustomerBillingHub, setShowCustomerBillingHub] = useState(false);
   const [selectedBuildingId, setSelectedBuildingId] = useState<string>('all');
-  const [ownerPortalMode, setOwnerPortalMode] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    const params = new URLSearchParams(window.location.search);
-    return params.get('app') === 'owner' || params.get('install') === 'owner';
-  });
+  const [ownerPortalMode, setOwnerPortalMode] = useState<boolean>(false);
   const [showNotifPanel, setShowNotifPanel] = useState(false);
   const [toastAlerts, setToastAlerts] = useState<HotelNotification[]>([]);
   const [heroImgError, setHeroImgError] = useState(false);
@@ -1317,6 +1312,10 @@ function HotelAppShell() {
         authError={authError}
         onSignIn={handleGoogleSignIn}
         onSignInRedirect={handleGoogleSignInRedirect}
+        onSignOut={async () => {
+          setViewMode('public');
+          await signOutUser();
+        }}
         onEnterManagement={() => {
           setOwnerPortalMode(false);
           setViewMode('admin');
@@ -1349,30 +1348,31 @@ function HotelAppShell() {
   }
 
   const currentNavItem = NAV_ITEMS.find((n) => n.key === activeTab) ?? NAV_ITEMS[0];
+  const CurrentNavIcon = currentNavItem.icon;
 
   const renderBrandButton = (rigid = false) => (
     <button
       type="button"
       onClick={() => setShowHotelPopup(true)}
-      className="group flex items-center gap-3 text-left rounded-xl p-1.5 -m-1.5 hover:bg-white/80 transition-all cursor-pointer shrink-0"
+      className="group flex items-center gap-3 text-left rounded-xl p-1.5 -m-1.5 hover:bg-white/85 transition-all cursor-pointer shrink-0"
       title="ກົດເພື່ອເບິ່ງຂໍ້ມູນໂຮງແຮມ"
     >
-      <div className="w-9 h-9 rounded-xl bg-teal-800 flex items-center justify-center shadow-sm ring-2 ring-white shrink-0 overflow-hidden group-hover:scale-105 transition-transform">
+      <div className="w-9 h-9 rounded-xl bg-[#1F9B8D] flex items-center justify-center shadow-sm ring-1 ring-teal-900/15 shrink-0 overflow-hidden group-hover:scale-105 transition-transform">
         <img
-          src="/pwa-192x192.png?v=2"
+          src="/pwa-192x192.png?v=4"
           alt={hotelName}
           className="w-full h-full object-cover"
         />
       </div>
       <div className={rigid ? 'shrink-0' : 'min-w-0 flex-1'}>
         <div
-          className={`text-[14px] font-bold tracking-tight text-slate-900 whitespace-nowrap group-hover:text-teal-800 transition-colors ${
+          className={`text-[14px] font-bold tracking-tight text-slate-900 whitespace-nowrap group-hover:text-[#0B4D45] transition-colors ${
             rigid ? '' : 'truncate'
           }`}
         >
           {hotelName}
         </div>
-        <div className="text-[10px] font-medium text-teal-700 flex items-center gap-1 whitespace-nowrap">
+        <div className="text-[10px] font-medium text-[#0D6B60] flex items-center gap-1 whitespace-nowrap">
           <Sparkles className="w-2.5 h-2.5 text-amber-500 shrink-0" />
           <span>ກົດເບິ່ງຂໍ້ມູນໂຮງແຮມ</span>
         </div>
@@ -1414,158 +1414,34 @@ function HotelAppShell() {
 
   return (
     <div
-      className="min-h-screen bg-slate-50 flex"
+      className="min-h-screen bg-[#F5F7F6] flex"
       onClickCapture={handleLockedClickCapture}
       onSubmitCapture={handleLockedSubmitCapture}
     >
-      {/* Desktop Sidebar (256px) — Light Airy Gradient */}
-      <aside
-        className={`${
-          sidebarHidden ? 'hidden' : 'hidden lg:flex'
-        } lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-gradient-to-b from-teal-50 via-emerald-50/40 to-sky-50/80 text-slate-800 border-r border-slate-200/90`}
-      >
-        <div className="h-16 pl-5 pr-3 flex items-center justify-between gap-2 border-b border-slate-200/80 bg-white/50 backdrop-blur-xs">
-          <div className="shrink-0">{renderBrandButton(true)}</div>
-          <button
-            type="button"
-            onClick={() => setSidebarHidden(true)}
-            className="inline-flex items-center gap-0.5 px-2 py-1.5 rounded-lg text-slate-600 hover:text-teal-900 hover:bg-white/80 border border-transparent hover:border-teal-200 transition-colors cursor-pointer shrink-0"
-            title="ຊ້ອນເມນູດ້ານຂ້າງ"
-            aria-label="ຊ້ອນເມນູ"
-          >
-            <ChevronLeft className="w-3.5 h-3.5 -mr-0.5" />
-            <Menu className="w-4 h-4" />
-          </button>
-        </div>
-
-        <nav className="flex-1 px-3 py-5 space-y-1.5 overflow-y-auto no-scrollbar">
-          {visibleNavItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.key;
-            const badgeCount =
-              item.key === 'bookings'
-                ? pendingOnlineCount
-                : item.key === 'meetings'
-                ? pendingOnlineMeetingsCount
-                : 0;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                data-license-allow={item.key === 'settings' ? 'true' : undefined}
-                onClick={() => {
-                  setActiveTab(item.key);
-                  if (item.key !== 'floors') setFloorJumpId(undefined);
-                  if (licenseEval.isLocked && item.key === 'settings') {
-                    setForcedSettingsSubTab('about');
-                  }
-                }}
-                className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-xs rounded-xl border transition-all whitespace-nowrap cursor-pointer ${
-                  active
-                    ? 'bg-gradient-to-r from-teal-100/95 via-emerald-50 to-sky-100/85 border-teal-400/80 text-teal-950 font-semibold shadow-xs'
-                    : 'border-transparent text-slate-700 font-medium hover:bg-white/80 hover:text-teal-900'
-                }`}
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <Icon
-                    className={`w-4 h-4 shrink-0 ${
-                      active
-                        ? item.key === 'online'
-                          ? 'text-fuchsia-700'
-                          : 'text-teal-700'
-                        : 'text-slate-500'
-                    }`}
-                  />
-                  <span className="truncate">{item.label}</span>
-                </span>
-                {badgeCount > 0 && (
-                  <span
-                    className={`px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-full text-white ${
-                      item.key === 'meetings' ? 'bg-indigo-600' : 'bg-fuchsia-600'
-                    }`}
-                  >
-                    {badgeCount}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="p-4 border-t border-slate-200/80 bg-white/50 space-y-2">
-          <div className="flex items-center gap-2.5 mb-2">
-            {user.photoURL ? (
-              <img
-                src={user.photoURL}
-                alt={userName}
-                referrerPolicy="no-referrer"
-                className="w-8 h-8 rounded-full object-cover border border-teal-200 shrink-0"
-              />
-            ) : (
-              <div className="w-8 h-8 rounded-full bg-teal-100 text-teal-900 flex items-center justify-center text-xs font-semibold shrink-0">
-                {userName.slice(0, 1).toUpperCase()}
-              </div>
-            )}
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-slate-900 truncate">{userName}</div>
-              <div className="text-[10px] font-semibold text-teal-800 truncate">
-                {isBootstrappedEmail
-                  ? 'ຜູ້ພັດທະນາລະບົບ (Developer)'
-                  : isAdmin
-                  ? selfAdminRecord?.roleLabel ||
-                    (selfAdminRecord?.displayAsOwner !== false
-                      ? 'ເຈົ້າຂອງໂຮງແຮມ'
-                      : 'ຜູ້ບໍລິຫານ (Admin)')
-                  : `ພະນັກງານ${staffSelfMember?.position ? ` · ${getPositionLabel(staffSelfMember.position)}` : ''}`}
-              </div>
-              <div className="text-[10px] text-slate-500 truncate">{user.email}</div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setViewMode('public')}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-teal-900 bg-teal-50/80 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors cursor-pointer"
-          >
-            <Globe className="w-3.5 h-3.5" />
-            <span>ໜ້າເວັບສາທາລະນະ</span>
-          </button>
-          <button
-            type="button"
-            data-license-allow="true"
-            onClick={() => {
-              setViewMode('public');
-              void signOutUser();
-            }}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>ອອກຈາກລະບົບ</span>
-          </button>
-        </div>
-      </aside>
-
-      {/* Mobile Drawer — 100% Opaque Solid Background */}
+      {/* Tablet-Style Overlay Navigation Drawer — Hidden by default, auto-hides on selection */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-[70] lg:hidden flex">
+        <div className="fixed inset-0 z-[70] flex">
           <div
             data-license-allow="true"
-            className="fixed inset-0 bg-slate-950/65 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px]"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 w-64 max-w-[82vw] bg-white text-slate-900 flex flex-col h-full border-r border-slate-200 shadow-2xl">
-            <div className="h-16 px-4 flex items-center justify-between border-b border-slate-200 bg-teal-50">
+          <aside className="relative z-10 w-64 max-w-[82vw] sidebar-jade-surface bg-[#EAF5F1] text-slate-900 flex flex-col h-full border-r border-teal-900/15 shadow-2xl">
+            <div className="h-16 pl-5 pr-3 flex items-center justify-between gap-2 border-b border-teal-900/10 bg-[#F7FCFA]">
               <div className="min-w-0 flex-1 pr-2">{renderBrandButton(true)}</div>
               <button
                 type="button"
                 data-license-allow="true"
                 onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5 rounded-lg bg-white text-slate-700 hover:text-slate-950 border border-slate-200"
+                className="inline-flex items-center gap-0.5 px-2 py-1.5 rounded-lg bg-white text-slate-700 hover:text-[#0B4D45] border border-slate-200 shadow-2xs cursor-pointer shrink-0"
+                title="ຊ້ອນເມນູ"
                 aria-label="ປິດເມນູ"
               >
-                <X className="w-5 h-5" />
+                <ChevronLeft className="w-3.5 h-3.5 -mr-0.5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <nav className="flex-1 px-3 py-4 space-y-1.5 overflow-y-auto no-scrollbar bg-white">
+            <nav className="flex-1 px-3 py-4 space-y-1.5 overflow-y-auto no-scrollbar">
               {visibleNavItems.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.key;
@@ -1583,24 +1459,33 @@ function HotelAppShell() {
                     onClick={() => {
                       setActiveTab(item.key);
                       setMobileMenuOpen(false);
+                      if (item.key !== 'floors') setFloorJumpId(undefined);
                       if (licenseEval.isLocked && item.key === 'settings') {
                         setForcedSettingsSubTab('about');
                       }
                     }}
-                    className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-xs rounded-xl border ${
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-xs rounded-xl border transition-all whitespace-nowrap cursor-pointer ${
                       active
-                        ? 'bg-teal-100 border-teal-400 text-teal-950 font-bold shadow-xs'
-                        : 'bg-white border-transparent text-slate-800 font-medium hover:bg-slate-100'
+                        ? 'sidebar-nav-active bg-white border-teal-500/45 text-[#083B35] font-bold shadow-[0_4px_14px_-6px_rgba(11,77,69,0.22),inset_0_1px_0_rgba(255,255,255,0.95)]'
+                        : 'border-transparent text-slate-700 font-medium hover:bg-white hover:border-teal-900/10 hover:text-[#083B35] hover:shadow-2xs'
                     }`}
                   >
-                    <span className="flex items-center gap-3">
-                      <Icon className="w-4 h-4 shrink-0" />
-                      <span>{item.label}</span>
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${
+                          active
+                            ? item.key === 'online'
+                              ? 'text-fuchsia-700'
+                              : 'text-[#0D6B60]'
+                            : 'text-teal-800/65'
+                        }`}
+                      />
+                      <span className="truncate">{item.label}</span>
                     </span>
                     {badgeCount > 0 && (
                       <span
-                        className={`px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-full text-white ${
-                          item.key === 'meetings' ? 'bg-indigo-600' : 'bg-fuchsia-600'
+                        className={`px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-full text-white shadow-xs ${
+                          item.key === 'meetings' ? 'bg-indigo-600' : 'bg-rose-600'
                         }`}
                       >
                         {badgeCount}
@@ -1610,16 +1495,44 @@ function HotelAppShell() {
                 );
               })}
             </nav>
-            <div className="p-4 border-t border-slate-200 bg-slate-50 space-y-2">
+            <div className="p-4 border-t border-teal-900/10 bg-[#F1F8F5] space-y-2">
+              <div className="flex items-center gap-2.5 mb-2">
+                {user.photoURL ? (
+                  <img
+                    src={user.photoURL}
+                    alt={userName}
+                    referrerPolicy="no-referrer"
+                    className="w-8 h-8 rounded-full object-cover border border-teal-300/80 shadow-2xs shrink-0"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-teal-100 to-emerald-100 text-[#0B4D45] border border-teal-200 flex items-center justify-center text-xs font-semibold shrink-0">
+                    {userName.slice(0, 1).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-900 truncate">{userName}</div>
+                  <div className="text-[10px] font-semibold text-[#0B4D45] truncate">
+                    {isBootstrappedEmail
+                      ? 'ຜູ້ພັດທະນາລະບົບ (Developer)'
+                      : isAdmin
+                      ? selfAdminRecord?.roleLabel ||
+                        (selfAdminRecord?.displayAsOwner !== false
+                          ? 'ເຈົ້າຂອງໂຮງແຮມ'
+                          : 'ຜູ້ບໍລິຫານ (Admin)')
+                      : `ພະນັກງານ${staffSelfMember?.position ? ` · ${getPositionLabel(staffSelfMember.position)}` : ''}`}
+                  </div>
+                  <div className="text-[10px] text-slate-500 truncate">{user.email}</div>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
                   setViewMode('public');
                 }}
-                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-teal-900 bg-teal-50 border border-teal-200 rounded-lg"
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-[#0B4D45] bg-gradient-to-r from-teal-50 to-emerald-50 hover:from-teal-100 hover:to-emerald-100 border border-teal-200 rounded-lg shadow-2xs cursor-pointer"
               >
-                <Globe className="w-3.5 h-3.5" />
+                <Globe className="w-3.5 h-3.5 text-[#0D6B60]" />
                 <span>ໜ້າເວັບສາທາລະນະ</span>
               </button>
               <button
@@ -1630,7 +1543,7 @@ function HotelAppShell() {
                   setViewMode('public');
                   void signOutUser();
                 }}
-                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg"
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg shadow-2xs cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>ອອກຈາກລະບົບ</span>
@@ -1641,55 +1554,25 @@ function HotelAppShell() {
       )}
 
       {/* Main Content Area */}
-      <div
-        className={`flex-1 flex flex-col min-w-0 transition-all duration-200 ${
-          sidebarHidden ? 'lg:pl-0' : 'lg:pl-64'
-        }`}
-      >
+      <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="min-h-16 h-auto py-2 bg-white/95 backdrop-blur-xs border-b border-slate-200 px-3 sm:px-6 flex flex-wrap items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30">
+        <header className="min-h-16 h-auto py-2 bg-white border-b border-teal-950/10 px-3 sm:px-6 flex flex-wrap items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30 shadow-2xs">
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
               data-license-allow="true"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-teal-300/80 bg-teal-50/90 text-[#0B4D45] hover:bg-teal-100 transition-colors cursor-pointer shrink-0 shadow-2xs"
+              title="ເປີດແຖບເມນູ"
               aria-label="ເປີດເມນູ"
             >
               <Menu className="w-5 h-5" />
+              <ChevronRight className="w-3.5 h-3.5 -ml-0.5" />
             </button>
 
-            {sidebarHidden && (
-              <div className="hidden lg:flex items-center gap-3 pr-3 mr-1 border-r border-slate-200 shrink-0">
-                <div className="shrink-0">{renderBrandButton(true)}</div>
-                <button
-                  type="button"
-                  data-license-allow="true"
-                  onClick={() => setSidebarHidden(false)}
-                  className="inline-flex items-center gap-0.5 px-2 py-1.5 rounded-lg border border-teal-300 bg-teal-50 text-teal-800 hover:bg-teal-100 transition-colors cursor-pointer shrink-0"
-                  title="ສະແດງເມນູ"
-                  aria-label="ສະແດງເມນູ"
-                >
-                  <Menu className="w-4 h-4" />
-                  <ChevronRight className="w-3.5 h-3.5 -ml-0.5" />
-                </button>
-              </div>
-            )}
-
-            <div className="text-xs sm:text-sm text-slate-500 flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setShowHotelPopup(true)}
-                className={`${
-                  sidebarHidden ? 'lg:hidden' : ''
-                } font-bold text-[14px] text-teal-900 hover:text-teal-700 whitespace-nowrap shrink-0 cursor-pointer`}
-              >
-                {hotelName}
-              </button>
-              <span aria-hidden="true" className={`${sidebarHidden ? 'lg:hidden' : ''} shrink-0`}>
-                /
-              </span>
-              <span className="whitespace-nowrap font-medium text-slate-700 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
+              <CurrentNavIcon className="w-5 h-5 text-[#0B4D45] shrink-0" />
+              <span className="text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
                 {currentNavItem.label}
               </span>
             </div>
@@ -1699,10 +1582,10 @@ function HotelAppShell() {
             {/* Multi-Building / Counter Switcher (Owner/Admin) or Locked Building Pill (Counter Staff) */}
             {lockedBuildingId ? (
               <div
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-sky-300 bg-sky-50 text-sky-950 text-xs font-bold shadow-2xs"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-teal-300/80 bg-teal-50/70 text-[#0A3530] text-xs font-bold shadow-2xs"
                 title="ບັນຊີນີ້ຖືກລັອກໃຫ້ໃຊ້ງານສະເພາະອາຄານ / ເຄົາເຕີນີ້"
               >
-                <Lock className="w-3.5 h-3.5 text-sky-700 shrink-0" />
+                <Lock className="w-3.5 h-3.5 text-[#0D6B60] shrink-0" />
                 <span className="whitespace-nowrap">
                   {activeBuildingObj
                     ? `${activeBuildingObj.name}${activeBuildingObj.counterLabel ? ` (${activeBuildingObj.counterLabel})` : ''}`
@@ -1711,8 +1594,8 @@ function HotelAppShell() {
               </div>
             ) : (
               activeBuildings.length > 1 && (
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-teal-300 bg-teal-50/90 text-teal-950 text-xs font-bold shadow-2xs">
-                  <Building2 className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-teal-300/70 bg-teal-50/80 text-[#0A3530] text-xs font-bold shadow-2xs">
+                  <Building2 className="w-3.5 h-3.5 text-[#0D6B60] shrink-0" />
                   <select
                     value={activeBuildingId}
                     onChange={(e) => {
@@ -1720,7 +1603,7 @@ function HotelAppShell() {
                       setFloorJumpId(undefined);
                     }}
                     aria-label="ເລືອກອາຄານ / ເຄົາເຕີ"
-                    className="bg-transparent text-xs font-bold text-teal-950 focus:outline-none cursor-pointer pr-1"
+                    className="bg-transparent text-xs font-bold text-[#0A3530] focus:outline-none cursor-pointer pr-1"
                   >
                     <option value="all">ລວມທຸກຫຼັງ ({activeBuildings.length} ຫຼັງ)</option>
                     {activeBuildings.map((b) => (
@@ -1737,10 +1620,10 @@ function HotelAppShell() {
             <button
               type="button"
               onClick={() => setShowCustomerBillingHub(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-teal-300 bg-gradient-to-r from-amber-50 via-teal-50 to-sky-50 hover:from-amber-100 hover:to-sky-100 text-teal-950 text-xs font-bold transition-colors cursor-pointer shadow-2xs"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-amber-300/70 bg-gradient-to-r from-amber-50/90 via-white to-teal-50/80 hover:from-amber-100/80 hover:to-teal-100/80 text-[#0A3530] text-xs font-bold transition-colors cursor-pointer shadow-2xs"
               title="ຈໍບິນລູກຄ້າ — ຂາຍມິນິມາກ, ບິນ Check-Out (ຈໍ 2) & ວິດີໂອໂຮງແຮມ (ຈໍ 3)"
             >
-              <Monitor className="w-3.5 h-3.5 text-teal-700" />
+              <Monitor className="w-3.5 h-3.5 text-[#0D6B60]" />
               <span>ຈໍບິນລູກຄ້າ</span>
             </button>
 
@@ -1763,7 +1646,7 @@ function HotelAppShell() {
               aria-label={soundEnabled ? 'ປິດສຽງແຈ້ງເຕືອນ' : 'ເປີດສຽງແຈ້ງເຕືອນ'}
               className={`p-2 rounded-xl border transition-colors cursor-pointer ${
                 soundEnabled
-                  ? 'border-teal-200 bg-teal-50/80 text-teal-800 hover:bg-teal-100'
+                  ? 'border-teal-200 bg-teal-50/80 text-[#0B4D45] hover:bg-teal-100'
                   : 'border-slate-200 bg-slate-100 text-slate-400 hover:bg-slate-200'
               }`}
             >
@@ -1778,7 +1661,7 @@ function HotelAppShell() {
                 duePaymentCount > 0 || arrivingTodayBookings.length > 0
                   ? 'border-rose-400 bg-rose-50 text-rose-700 hover:bg-rose-100'
                   : totalAlertBadgeCount > 0
-                  ? 'border-amber-300 bg-amber-50/70 text-amber-900 hover:bg-amber-100'
+                  ? 'border-amber-300 bg-amber-50/80 text-amber-900 hover:bg-amber-100'
                   : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
               }`}
               aria-label="ການແຈ້ງເຕືອນ"
@@ -1805,9 +1688,9 @@ function HotelAppShell() {
             <button
               type="button"
               onClick={() => setViewMode('public')}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 border border-slate-200 bg-white text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 border border-slate-200/90 bg-white text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 hover:border-teal-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Globe className="w-3.5 h-3.5 text-teal-700" />
+              <Globe className="w-3.5 h-3.5 text-[#0D6B60]" />
               <span>ໜ້າເວັບສາທາລະນະ</span>
             </button>
 
@@ -1818,9 +1701,9 @@ function HotelAppShell() {
                   setActiveTab('ledger');
                   setQuickTxModalType('income');
                 }}
-                className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 bg-gradient-to-r from-teal-700 to-emerald-600 text-white text-xs font-medium rounded-lg hover:from-teal-800 hover:to-emerald-700 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 bg-[#0B4D45] text-white text-xs font-semibold rounded-lg hover:bg-[#093D37] transition-all whitespace-nowrap shrink-0 shadow-xs cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5 text-amber-300" />
                 <span>ບັນທຶກບັນຊີ</span>
               </button>
             )}
@@ -1828,7 +1711,7 @@ function HotelAppShell() {
             {/* Notifications Popover */}
             {showNotifPanel && (
               <div className="fixed left-2 right-2 top-16 sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-96 bg-white border border-slate-200 rounded-2xl shadow-lg z-50 overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-100 bg-gradient-to-r from-teal-50 via-white to-amber-50/60 flex items-center justify-between gap-2">
+                <div className="px-4 py-3 border-b border-slate-100 bg-gradient-to-r from-teal-50/90 via-white to-amber-50/70 flex items-center justify-between gap-2">
                   <div className="text-xs font-semibold text-slate-900">
                     ແຈ້ງເຕືອນລະບົບ ({unreadNotifCount} ຍັງບໍ່ອ່ານ)
                   </div>
@@ -2158,7 +2041,7 @@ function HotelAppShell() {
 
         {/* Floating Messenger-Stories-Style Horizontal Room Status Strip (Touch/Drag/Wheel) */}
         {!dataLoading && storyRooms.length > 0 && allowedTabs.includes('floors') && (
-          <div className="sticky top-16 z-20 bg-white/95 backdrop-blur-xs border-b border-slate-200/90 px-3 sm:px-6 py-2">
+          <div className="sticky top-16 z-20 bg-white border-b border-teal-950/10 px-3 sm:px-6 py-2">
             <DragScrollContainer className="flex items-center gap-3 py-0.5 max-w-[1440px] mx-auto">
                 {storyRooms.map((room) => {
                   const ob = pendingOnlineRoomMap.get(room.id);
@@ -2572,9 +2455,9 @@ function HotelAppShell() {
             )}
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent" />
             <div className="absolute bottom-3 left-5 right-5 flex items-center gap-3 text-white">
-              <div className="w-10 h-10 rounded-xl bg-teal-800 flex items-center justify-center shadow-md ring-2 ring-white/80 shrink-0 overflow-hidden">
+              <div className="w-10 h-10 rounded-xl bg-[#1F9B8D] flex items-center justify-center shadow-md ring-2 ring-white/80 shrink-0 overflow-hidden">
                 <img
-                  src="/pwa-192x192.png?v=2"
+                  src="/pwa-192x192.png?v=4"
                   alt={hotelName}
                   className="w-full h-full object-cover"
                 />
@@ -2681,8 +2564,6 @@ function HotelAppShell() {
         open={showHotelQrModal}
         onClose={() => setShowHotelQrModal(false)}
         hotelName={hotelName}
-        allowOwnerShare
-        initialQrMode="owner"
       />
       <CustomerBillingHubModal
         open={showCustomerBillingHub}

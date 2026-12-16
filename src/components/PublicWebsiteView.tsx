@@ -376,20 +376,24 @@ export function PublicWebsiteView({
     return 'home';
   });
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [justSignedInNotice, setJustSignedInNotice] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [heroQrDataUrl, setHeroQrDataUrl] = useState('');
 
   useEffect(() => {
     const projectId = (firebaseConfig as { projectId?: string }).projectId || '';
-    const currentOrigin = typeof window !== 'undefined' ? window.location.origin : '';
-    const isTempPreview =
-      currentOrigin.includes('run.app') || currentOrigin.includes('localhost');
+    const currentOrigin =
+      typeof window !== 'undefined' ? window.location.origin.replace(/\/+$/, '') : '';
+    const isLocalHost =
+      currentOrigin.includes('localhost') || currentOrigin.includes('127.0.0.1');
     const baseOrigin =
-      isTempPreview && projectId
+      !isLocalHost && currentOrigin
+        ? currentOrigin
+        : projectId
         ? `https://${projectId}.web.app`
-        : currentOrigin || (projectId ? `https://${projectId}.web.app` : '');
+        : currentOrigin;
     if (!baseOrigin) return;
-    void QRCode.toDataURL(`${baseOrigin}/?section=booking`, {
+    void QRCode.toDataURL(baseOrigin, {
       width: 220,
       margin: 1,
       color: { dark: '#0f172a', light: '#ffffff' },
@@ -1144,9 +1148,9 @@ export function PublicWebsiteView({
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF9F7] text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-[#F5F7F6] text-slate-900 flex flex-col">
       {/* Sticky 3-Zone Public Top Navigation Bar — Identical Structure Across Phone, Tablet & Laptop */}
-      <header className="sticky top-0 z-40 min-h-14 sm:h-16 bg-white/95 backdrop-blur-md border-b border-stone-200/90">
+      <header className="sticky top-0 z-40 min-h-14 sm:h-16 bg-white border-b border-teal-950/10 shadow-2xs">
         <div className="max-w-7xl mx-auto min-h-14 sm:h-full px-2.5 sm:px-6 lg:px-8 py-1.5 sm:py-0 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
           {/* Zone 1: Clean Brand Logo + Rigid Title */}
           <button
@@ -1155,17 +1159,17 @@ export function PublicWebsiteView({
             className="flex items-center gap-2 text-left shrink-0 cursor-pointer group"
           >
             <img
-              src="/pwa-192x192.png?v=2"
+              src="/pwa-192x192.png?v=4"
               alt={hotelName}
-              className="w-8 h-8 rounded-lg object-cover shadow-xs shrink-0 border border-emerald-700/20"
+              className="w-8 h-8 rounded-lg object-cover shadow-xs shrink-0 border border-[#0B4D45]/25"
             />
-            <span className="text-sm sm:text-[17px] font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 group-hover:text-teal-800 transition-colors">
+            <span className="text-sm sm:text-[17px] font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 group-hover:text-[#0B4D45] transition-colors">
               {hotelName}
             </span>
           </button>
 
           {/* Zone 2: Center Navigation Links (Always Inline on Mobile, Tablet & Laptop) */}
-          <nav className="flex items-center gap-0.5 sm:gap-1 order-3 sm:order-2 w-full sm:w-auto justify-center border-t sm:border-t-0 border-stone-100 pt-1 sm:pt-0">
+          <nav className="flex items-center gap-0.5 sm:gap-1 order-3 sm:order-2 w-full sm:w-auto justify-center border-t sm:border-t-0 border-slate-100 pt-1 sm:pt-0">
             {(
               [
                 { key: 'home', label: 'ໜ້າຫຼັກ' },
@@ -1181,8 +1185,8 @@ export function PublicWebsiteView({
                   onClick={() => navigateSection(item.key)}
                   className={`flex-1 sm:flex-initial px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'bg-teal-50 text-teal-900 font-semibold'
-                      : 'text-slate-600 font-medium hover:text-slate-950 hover:bg-stone-100'
+                      ? 'bg-teal-50 text-[#0B4D45] font-semibold'
+                      : 'text-slate-600 font-medium hover:text-slate-950 hover:bg-slate-100/80'
                   }`}
                 >
                   {item.label}
@@ -1198,9 +1202,9 @@ export function PublicWebsiteView({
               <button
                 type="button"
                 onClick={onEnterManagement}
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-4 py-1.5 sm:py-2 bg-gradient-to-r from-teal-700 to-emerald-700 text-white text-[11px] sm:text-sm font-semibold rounded-lg hover:from-teal-800 hover:to-emerald-800 transition-all whitespace-nowrap shrink-0 shadow-xs cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-4 py-1.5 sm:py-2 bg-gradient-to-r from-[#0B4D45] to-[#0D6B60] text-white text-[11px] sm:text-sm font-semibold rounded-lg hover:from-[#093D37] hover:to-[#0B5A51] transition-all whitespace-nowrap shrink-0 shadow-xs cursor-pointer"
               >
-                <LayoutDashboard className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <LayoutDashboard className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300" />
                 <span>ໜ້າຈັດການ</span>
               </button>
             ) : user ? (
@@ -1216,9 +1220,9 @@ export function PublicWebsiteView({
               <button
                 type="button"
                 onClick={() => setShowAuthModal(true)}
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-4 py-1.5 sm:py-2 bg-slate-900 text-white text-[11px] sm:text-sm font-semibold rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-4 py-1.5 sm:py-2 bg-[#0A3530] text-white text-[11px] sm:text-sm font-semibold rounded-lg hover:bg-[#0D443E] transition-colors whitespace-nowrap shrink-0 shadow-xs cursor-pointer"
               >
-                <LogIn className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <LogIn className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300" />
                 <span>ເຂົ້າສູ່ລະບົບ</span>
               </button>
             )}
@@ -1228,6 +1232,39 @@ export function PublicWebsiteView({
 
       {/* Main Public Content */}
       <main className="flex-1">
+        {justSignedInNotice && isAuthorized && (
+          <div className="bg-emerald-50 border-b border-emerald-200 px-4 py-2.5 text-xs text-emerald-950">
+            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 font-medium">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  ເຂົ້າສູ່ລະບົບສຳເລັດ ({user?.email}) — ກົດປຸ່ມ <strong>ໜ້າຈັດການ</strong> ເພື່ອເຂົ້າລະບົບບໍລິຫານໂຮງແຮມ
+                </span>
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setJustSignedInNotice(false);
+                    onEnterManagement();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#0B4D45] text-white font-semibold rounded-lg hover:bg-[#093D37] cursor-pointer"
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5 text-amber-300" />
+                  <span>ໜ້າຈັດການ</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setJustSignedInNotice(false)}
+                  className="p-1 text-emerald-800 hover:bg-emerald-100 rounded-md cursor-pointer"
+                  aria-label="ປິດແຈ້ງເຕືອນ"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         {publicRulesNeeded && isAuthorized && (
           <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-xs text-amber-950">
             <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
@@ -1265,7 +1302,7 @@ export function PublicWebsiteView({
                 '';
 
               return (
-                <section className="relative overflow-hidden bg-slate-900 min-h-[520px] sm:min-h-[580px] flex items-center">
+                <section className="relative overflow-hidden bg-[#06211E] min-h-[520px] sm:min-h-[580px] flex items-center">
                   <img
                     src={resolvedHeroImg || lobbyHeroImg}
                     alt={hotelName}
@@ -1278,7 +1315,7 @@ export function PublicWebsiteView({
                     className="absolute inset-0 w-full h-full object-cover"
                   />
                   <div
-                    className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/65 to-slate-950/35"
+                    className="absolute inset-0 bg-gradient-to-r from-[#06211E]/92 via-[#0A3530]/68 to-[#06211E]/35"
                     aria-hidden="true"
                   />
 
@@ -1362,13 +1399,13 @@ export function PublicWebsiteView({
                   return (
                     <div
                       key={feat.title}
-                      className="bg-white border border-stone-200 rounded-2xl p-3 sm:p-5 shadow-xs flex items-start gap-2.5 sm:gap-3.5"
+                      className="bg-white border border-teal-950/10 rounded-2xl p-3 sm:p-5 shadow-xs flex items-start gap-2.5 sm:gap-3.5"
                     >
-                      <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-teal-50 border border-teal-100 text-teal-800 flex items-center justify-center shrink-0">
+                      <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-teal-50 border border-teal-200/70 text-[#0B4D45] flex items-center justify-center shrink-0">
                         <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
                       </div>
                       <div className="min-w-0">
-                        <div className="text-[10px] sm:text-[11px] font-mono text-stone-400 mb-0.5">
+                        <div className="text-[10px] sm:text-[11px] font-mono text-amber-600/90 font-semibold mb-0.5">
                           0{idx + 1}
                         </div>
                         <h3 className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">{feat.title}</h3>
@@ -1382,9 +1419,9 @@ export function PublicWebsiteView({
 
             {/* Featured Room Types Section */}
             <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20 space-y-8">
-              <div className="flex flex-wrap items-end justify-between gap-4 border-b border-stone-200 pb-5">
+              <div className="flex flex-wrap items-end justify-between gap-4 border-b border-teal-950/10 pb-5">
                 <div>
-                  <p className="text-xs font-semibold text-teal-800 tracking-wide mb-1">ຫ້ອງພັກ</p>
+                  <p className="text-xs font-semibold text-[#0B4D45] tracking-wide mb-1">ຫ້ອງພັກ</p>
                   <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
                     ເລືອກຫ້ອງທີ່ເໝາະກັບເຈົ້າ
                   </h2>
@@ -1395,7 +1432,7 @@ export function PublicWebsiteView({
                 <button
                   type="button"
                   onClick={() => navigateSection('rooms')}
-                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-teal-800 hover:text-teal-950 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0B4D45] hover:text-[#083832] cursor-pointer"
                 >
                   <span>ເບິ່ງທັງໝົດ</span>
                   <ChevronRight className="w-4 h-4" />
@@ -1416,9 +1453,9 @@ export function PublicWebsiteView({
                   return (
                     <article
                       key={card.id}
-                      className="bg-white border border-stone-200 rounded-xl sm:rounded-2xl overflow-hidden flex flex-col hover:border-teal-400 transition-colors"
+                      className="bg-white border border-teal-950/10 rounded-xl sm:rounded-2xl overflow-hidden flex flex-col hover:border-[#0D6B60]/50 hover:shadow-sm transition-all"
                     >
-                      <div className="relative aspect-[4/3] bg-stone-100 overflow-hidden">
+                      <div className="relative aspect-[4/3] bg-slate-100 overflow-hidden">
                         <img
                           src={card.image}
                           alt={card.title}
@@ -1430,7 +1467,7 @@ export function PublicWebsiteView({
                           }}
                           className="w-full h-full object-cover hover:scale-[1.03] transition-transform duration-500"
                         />
-                        <div className="absolute inset-x-0 bottom-0 h-14 sm:h-20 bg-gradient-to-t from-slate-950/80 to-transparent" />
+                        <div className="absolute inset-x-0 bottom-0 h-14 sm:h-20 bg-gradient-to-t from-[#06211E]/85 to-transparent" />
                         <div className="absolute bottom-1.5 sm:bottom-3 left-1.5 sm:left-4 right-1.5 sm:right-4 flex flex-wrap items-end justify-between gap-1 sm:gap-2">
                           <span className="inline-flex items-baseline gap-0.5 sm:gap-1 px-1.5 sm:px-3 py-0.5 sm:py-1 rounded-md sm:rounded-lg bg-white/95 text-slate-950 font-mono text-[9px] sm:text-sm font-bold tabular-nums shadow-xs">
                             {formatMoney(liveRate, currency)}
@@ -1439,7 +1476,7 @@ export function PublicWebsiteView({
                             </span>
                           </span>
                           {matchingRooms.length > 0 && (
-                            <span className="text-[8px] sm:text-[11px] font-semibold text-emerald-100 bg-slate-950/65 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-md font-mono tabular-nums">
+                            <span className="text-[8px] sm:text-[11px] font-semibold text-emerald-100 bg-[#06211E]/75 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-md font-mono tabular-nums">
                               ວ່າງ {availableCount}/{matchingRooms.length}
                             </span>
                           )}
@@ -1457,13 +1494,13 @@ export function PublicWebsiteView({
                         </div>
 
                         <div className="space-y-2 sm:space-y-4">
-                          <div className="flex flex-wrap items-center gap-1.5 sm:gap-4 pt-1.5 sm:pt-3 border-t border-stone-100 text-[9px] sm:text-xs text-slate-600 font-medium">
+                          <div className="flex flex-wrap items-center gap-1.5 sm:gap-4 pt-1.5 sm:pt-3 border-t border-slate-100 text-[9px] sm:text-xs text-slate-600 font-medium">
                             <span className="inline-flex items-center gap-1">
-                              <Users className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-teal-700 shrink-0" />
+                              <Users className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#0B4D45] shrink-0" />
                               {card.capacityLabel}
                             </span>
                             <span className="inline-flex items-center gap-1">
-                              <Maximize2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-teal-700 shrink-0" />
+                              <Maximize2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#0B4D45] shrink-0" />
                               {card.areaLabel}
                             </span>
                           </div>
@@ -1471,9 +1508,9 @@ export function PublicWebsiteView({
                           <button
                             type="button"
                             onClick={() => goToBookingWithCategory(card)}
-                            className="w-full inline-flex items-center justify-center gap-1 sm:gap-2 px-1.5 sm:px-4 py-1.5 sm:py-2.5 bg-teal-800 text-white text-[10px] sm:text-xs lg:text-sm font-semibold rounded-lg sm:rounded-xl hover:bg-teal-900 transition-colors cursor-pointer whitespace-nowrap"
+                            className="w-full inline-flex items-center justify-center gap-1 sm:gap-2 px-1.5 sm:px-4 py-1.5 sm:py-2.5 bg-[#0B4D45] text-white text-[10px] sm:text-xs lg:text-sm font-semibold rounded-lg sm:rounded-xl hover:bg-[#093D37] transition-colors cursor-pointer whitespace-nowrap"
                           >
-                            <CalendarCheck2 className="w-3 h-3 sm:w-4 sm:h-4 shrink-0" />
+                            <CalendarCheck2 className="w-3 h-3 sm:w-4 sm:h-4 shrink-0 text-amber-300" />
                             <span>ຈອງຫ້ອງນີ້</span>
                           </button>
                         </div>
@@ -2549,7 +2586,7 @@ export function PublicWebsiteView({
           <div className="md:col-span-5 space-y-3">
             <div className="flex items-center gap-2.5 text-white">
               <img
-                src="/pwa-192x192.png?v=2"
+                src="/pwa-192x192.png?v=4"
                 alt={hotelName}
                 className="w-8 h-8 rounded-lg object-cover shrink-0 border border-teal-500/40"
               />
@@ -3428,6 +3465,7 @@ export function PublicWebsiteView({
                   const ok = await onSignIn();
                   if (ok) {
                     setShowAuthModal(false);
+                    setJustSignedInNotice(true);
                   }
                 }}
                 className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-3 bg-teal-800 text-white text-sm font-semibold rounded-xl hover:bg-teal-900 disabled:opacity-60 cursor-pointer"
@@ -3466,7 +3504,6 @@ export function PublicWebsiteView({
         open={showQrModal}
         onClose={() => setShowQrModal(false)}
         hotelName={hotelName}
-        allowOwnerShare={isAuthorized}
       />
       <OfflineIndicator />
     </div>

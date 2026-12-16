@@ -13,35 +13,29 @@ import {
   getDocFromServer,
   getFirestore,
   initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
+  memoryLocalCache,
   type Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 
-function createPersistentDb(): Firestore {
-  const dbId =
-    firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== '(default)'
-      ? firebaseConfig.firestoreDatabaseId
-      : undefined;
+function createFirestoreDb(): Firestore {
+  const dbId = firebaseConfig.firestoreDatabaseId || '(default)';
   try {
     return initializeFirestore(
       app,
       {
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager(),
-        }),
+        localCache: memoryLocalCache(),
       },
       dbId
     );
   } catch {
-    return dbId ? getFirestore(app, dbId) : getFirestore(app);
+    return getFirestore(app, dbId);
   }
 }
 
-export const db = createPersistentDb();
+export const db = createFirestoreDb();
 export const auth = getAuth(app);
 
 const googleProvider = new GoogleAuthProvider();

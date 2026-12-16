@@ -129,21 +129,15 @@ export function HotelVideoDisplayView() {
     const projectId = (
       (firebaseConfig as { projectId?: string }).projectId || 'xayxana-hotel-sonelay-ltd'
     ).trim();
-    const firebaseAppBase = `https://${projectId}.firebaseapp.com`;
     const webAppBase = `https://${projectId}.web.app`;
     const currentOrigin = window.location.origin.replace(/\/+$/, '');
-    const isLocalOrTemp =
+    const isLocalHost =
       !currentOrigin ||
-      currentOrigin.includes('run.app') ||
       currentOrigin.includes('localhost') ||
-      currentOrigin.includes('127.0.0.1') ||
-      currentOrigin.includes('googleusercontent');
-    const publicOrigin =
-      isLocalOrTemp || currentOrigin === webAppBase || currentOrigin === firebaseAppBase
-        ? firebaseAppBase
-        : currentOrigin;
+      currentOrigin.includes('127.0.0.1');
+    const publicOrigin = !isLocalHost && currentOrigin ? currentOrigin : webAppBase;
 
-    const onlineUrl = `${publicOrigin}/?section=booking`;
+    const onlineUrl = publicOrigin;
     void QRCode.toDataURL(onlineUrl, {
       width: 360,
       margin: 3,
@@ -244,7 +238,7 @@ export function HotelVideoDisplayView() {
         <div className="absolute top-0 inset-x-0 p-4 sm:p-6 flex items-center justify-between gap-4 bg-gradient-to-b from-slate-950/80 via-slate-950/35 to-transparent">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src="/pwa-192x192.png?v=2"
+              src="/pwa-192x192.png?v=4"
               alt={hotelName}
               className="w-11 h-11 rounded-2xl object-cover border border-white/30 shadow-lg shrink-0"
             />

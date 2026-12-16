@@ -4,12 +4,19 @@
   --font-sans: "Noto Sans Lao", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Plus Jakarta Sans", "Noto Sans Lao", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Noto Sans Lao", ui-monospace, SFMono-Regular, monospace;
+  --color-mekong-950: #06211e;
+  --color-mekong-900: #0a3530;
+  --color-mekong-800: #0b4d45;
+  --color-mekong-700: #0d6b60;
+  --color-alabaster: #f5f7f6;
+  --color-champagne: #d4a853;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    background-color: var(--color-alabaster);
   }
 
   html,
@@ -33,6 +40,15 @@
     font-variant-numeric: tabular-nums;
   }
 
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid rgba(13, 107, 96, 0.55);
+    outline-offset: 2px;
+  }
+
   button:not(:disabled),
   a[href] {
     transition:
@@ -46,7 +62,7 @@
 
   button:not(:disabled):hover,
   a[href]:hover {
-    transform: translateY(-1.5px);
+    transform: translateY(-1px);
   }
 
   button:not(:disabled):active,
@@ -115,6 +131,43 @@
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+.sidebar-jade-surface {
+  background-color: #eaf5f1;
+  background-image: linear-gradient(180deg, #f6fbf9 0%, #e6f3ee 52%, #edf3f8 100%);
+}
+
+.sidebar-nav-active {
+  background-color: #ffffff;
+  background-image: linear-gradient(90deg, #ffffff 0%, #f4fbf8 55%, #e2f3ed 100%);
+}
+
+@supports not (background-image: linear-gradient(to bottom in oklab, #000, #fff)) {
+  .bg-gradient-to-b {
+    --tw-gradient-position: to bottom;
+  }
+  .bg-gradient-to-t {
+    --tw-gradient-position: to top;
+  }
+  .bg-gradient-to-r {
+    --tw-gradient-position: to right;
+  }
+  .bg-gradient-to-l {
+    --tw-gradient-position: to left;
+  }
+  .bg-gradient-to-br {
+    --tw-gradient-position: to bottom right;
+  }
+  .bg-gradient-to-bl {
+    --tw-gradient-position: to bottom left;
+  }
+  .bg-gradient-to-tr {
+    --tw-gradient-position: to top right;
+  }
+  .bg-gradient-to-tl {
+    --tw-gradient-position: to top left;
+  }
 }
 
 @media print {

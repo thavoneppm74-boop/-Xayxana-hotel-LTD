@@ -83,21 +83,15 @@ export function CustomerDisplayView() {
     const projectId = (
       (firebaseConfig as { projectId?: string }).projectId || 'xayxana-hotel-sonelay-ltd'
     ).trim();
-    const firebaseAppBase = `https://${projectId}.firebaseapp.com`;
     const webAppBase = `https://${projectId}.web.app`;
     const currentOrigin = window.location.origin.replace(/\/+$/, '');
-    const isLocalOrTemp =
+    const isLocalHost =
       !currentOrigin ||
-      currentOrigin.includes('run.app') ||
       currentOrigin.includes('localhost') ||
-      currentOrigin.includes('127.0.0.1') ||
-      currentOrigin.includes('googleusercontent');
-    const publicOrigin =
-      isLocalOrTemp || currentOrigin === webAppBase || currentOrigin === firebaseAppBase
-        ? firebaseAppBase
-        : currentOrigin;
+      currentOrigin.includes('127.0.0.1');
+    const publicOrigin = !isLocalHost && currentOrigin ? currentOrigin : webAppBase;
 
-    const onlineUrl = `${publicOrigin}/?section=booking`;
+    const onlineUrl = publicOrigin;
     void QRCode.toDataURL(onlineUrl, {
       width: 360,
       margin: 3,
@@ -157,7 +151,7 @@ export function CustomerDisplayView() {
       <header className="border-b border-white/10 bg-white/5 backdrop-blur-md px-4 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           <img
-            src="/pwa-192x192.png?v=2"
+            src="/pwa-192x192.png?v=4"
             alt={hotelName}
             className="w-11 h-11 rounded-2xl object-cover shadow-lg shrink-0 border border-white/25"
           />

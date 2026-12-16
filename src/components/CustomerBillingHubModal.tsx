@@ -7,7 +7,6 @@ import {
   CreditCard,
   ExternalLink,
   Film,
-  Globe,
   HelpCircle,
   Maximize2,
   Monitor,
@@ -149,22 +148,14 @@ export function CustomerBillingHubModal({
   const projectId = (
     (firebaseConfig as { projectId?: string }).projectId || 'xayxana-hotel-sonelay-ltd'
   ).trim();
-  const firebaseAppBase = `https://${projectId}.firebaseapp.com`;
   const webAppBase = `https://${projectId}.web.app`;
   const currentOrigin =
-    typeof window !== 'undefined' ? window.location.origin.replace(/\/+$/, '') : firebaseAppBase;
-  const isLocalOrTempOrigin =
+    typeof window !== 'undefined' ? window.location.origin.replace(/\/+$/, '') : webAppBase;
+  const isLocalHostOrigin =
     !currentOrigin ||
-    currentOrigin.includes('run.app') ||
     currentOrigin.includes('localhost') ||
-    currentOrigin.includes('127.0.0.1') ||
-    currentOrigin.includes('googleusercontent');
-  const isCustomPublicOrigin =
-    !isLocalOrTempOrigin && currentOrigin !== firebaseAppBase && currentOrigin !== webAppBase;
-
-  const [qrDomainMode, setQrDomainMode] = useState<'firebaseapp' | 'webapp' | 'current'>(() =>
-    isCustomPublicOrigin ? 'current' : 'firebaseapp'
-  );
+    currentOrigin.includes('127.0.0.1');
+  const effectiveOrigin = !isLocalHostOrigin && currentOrigin ? currentOrigin : webAppBase;
   const [qrScreen2, setQrScreen2] = useState('');
   const [qrScreen3, setQrScreen3] = useState('');
   const [enlargedQr, setEnlargedQr] = useState<{
@@ -185,13 +176,6 @@ export function CustomerBillingHubModal({
   const [screen2LiveLabel, setScreen2LiveLabel] = useState('ພ້ອມສະແດງບິນ');
   const [screen2CloudOk, setScreen2CloudOk] = useState(false);
   const [screen2ManuallyCleared, setScreen2ManuallyCleared] = useState(false);
-
-  const effectiveOrigin =
-    qrDomainMode === 'webapp'
-      ? webAppBase
-      : qrDomainMode === 'current' && !isLocalOrTempOrigin
-      ? currentOrigin
-      : firebaseAppBase;
 
   const screen2Url = `${effectiveOrigin}/?display=customer`;
   const screen3Url = `${effectiveOrigin}/?display=video`;
@@ -1298,50 +1282,6 @@ export function CustomerBillingHubModal({
 
             {/* Wireless Wi-Fi QR Codes for Both Screen 2 & Screen 3 */}
             <div className="lg:col-span-5 space-y-3">
-              {/* Domain Switcher (firebaseapp.com recommended for Laos / mobile scanners) */}
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
-                  <Globe className="w-3.5 h-3.5 text-teal-700 shrink-0" />
-                  <span>ເລືອກໂດເມນ QR (ຖ້າເປີດບໍ່ໄດ້ ໃຫ້ສະຫຼັບລອງອີກລິ້ງ):</span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setQrDomainMode('firebaseapp')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                      qrDomainMode === 'firebaseapp'
-                        ? 'bg-teal-700 text-white border-teal-700'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    firebaseapp.com (ແນະນຳ)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setQrDomainMode('webapp')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                      qrDomainMode === 'webapp'
-                        ? 'bg-teal-700 text-white border-teal-700'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    web.app
-                  </button>
-                  {isCustomPublicOrigin && (
-                    <button
-                      type="button"
-                      onClick={() => setQrDomainMode('current')}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                        qrDomainMode === 'current'
-                          ? 'bg-teal-700 text-white border-teal-700'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      ໂດເມນປັດຈຸບັນ
-                    </button>
-                  )}
-                </div>
-              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="rounded-2xl border border-teal-200 bg-teal-50/40 p-3 flex flex-col items-center text-center space-y-2">

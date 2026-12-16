@@ -218,10 +218,10 @@ export function DashboardView({
   return (
     <div className="space-y-6">
       {/* Quick Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-white border border-teal-950/10 rounded-2xl p-4 sm:p-5 shadow-2xs flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-xl font-semibold text-slate-900">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
               {activeBuildingObj
                 ? `ພາບລວມ · ${activeBuildingObj.name}`
                 : 'ພາບລວມການດຳເນີນງານມື້ນີ້ (ລວມທຸກຫຼັງ)'}
@@ -230,7 +230,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={() => onSelectBuilding('all')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-50 border border-teal-200 text-teal-800 text-[11px] font-semibold hover:bg-teal-100 cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-50 border border-teal-200/80 text-[#0B4D45] text-[11px] font-semibold hover:bg-teal-100 cursor-pointer"
               >
                 <Building2 className="w-3 h-3" />
                 <span>ເບິ່ງລວມທຸກຫຼັງ</span>
@@ -251,15 +251,15 @@ export function DashboardView({
           <button
             type="button"
             onClick={onQuickNewBooking}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-teal-700 text-white text-xs font-medium rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B4D45] text-white text-xs font-semibold rounded-xl hover:bg-[#093D37] transition-colors whitespace-nowrap shrink-0 shadow-xs cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5 text-amber-300" />
             <span>ຮັບແຂກ / ຈອງຫ້ອງ</span>
           </button>
           <button
             type="button"
             onClick={() => onQuickAddTransaction('income')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 text-slate-800 text-xs font-medium rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#F8FAF9] border border-teal-950/12 text-slate-800 text-xs font-medium rounded-xl hover:bg-emerald-50/60 hover:border-emerald-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ArrowUpRight className="w-3.5 h-3.5 text-emerald-600" />
             <span>ບັນທຶກລາຍຮັບ</span>
@@ -267,7 +267,7 @@ export function DashboardView({
           <button
             type="button"
             onClick={() => onQuickAddTransaction('expense')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 text-slate-800 text-xs font-medium rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#F8FAF9] border border-teal-950/12 text-slate-800 text-xs font-medium rounded-xl hover:bg-rose-50/60 hover:border-rose-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ArrowDownRight className="w-3.5 h-3.5 text-rose-600" />
             <span>ບັນທຶກລາຍຈ່າຍ</span>
@@ -275,60 +275,68 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* 4 KPI Cards (Soft luminous gradients, hairline borders, tabular numerals) */}
+      {/* 4 KPI Cards (Refined white surfaces, 36px icon tiles, hairline borders, tabular numerals) */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-gradient-to-br from-teal-50/90 via-white to-emerald-50/80 border border-teal-200/80 rounded-xl p-5 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-medium text-teal-900 mb-3">
-            <span>ອັດຕາການເຂົ້າພັກ</span>
-            <BedDouble className="w-4 h-4 text-teal-700" />
+        <div className="bg-white border border-teal-950/10 rounded-2xl p-5 shadow-2xs hover:border-teal-700/30 transition-colors">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <span className="text-xs font-semibold text-slate-600">ອັດຕາການເຂົ້າພັກ</span>
+            <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-200/70 text-[#0B4D45] flex items-center justify-center shrink-0">
+              <BedDouble className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-2xl font-semibold text-slate-900 font-mono tabular-nums">
+          <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums">
             {occupancyStats.rate}%
           </div>
-          <div className="mt-2 text-xs text-slate-600 tabular-nums">
+          <div className="mt-2 text-xs text-slate-500 tabular-nums">
             ພັກ {occupancyStats.occupied} / {occupancyStats.total} ຫ້ອງ · ວ່າງ {occupancyStats.available} ຫ້ອງ
           </div>
         </div>
 
-        <div className="bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/75 border border-emerald-200/80 rounded-xl p-5 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-medium text-emerald-900 mb-3">
-            <span>ລາຍຮັບມື້ນີ້</span>
-            <ArrowUpRight className="w-4 h-4 text-emerald-600" />
+        <div className="bg-white border border-teal-950/10 rounded-2xl p-5 shadow-2xs hover:border-emerald-700/30 transition-colors">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <span className="text-xs font-semibold text-slate-600">ລາຍຮັບມື້ນີ້</span>
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/70 text-emerald-700 flex items-center justify-center shrink-0">
+              <ArrowUpRight className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-2xl font-semibold text-emerald-800 font-mono tabular-nums">
+          <div className="text-2xl font-bold text-[#0B4D45] font-mono tabular-nums">
             {formatMoney(financialStats.todayIncome, currency)}
           </div>
-          <div className="mt-2 text-xs text-slate-600 tabular-nums">
+          <div className="mt-2 text-xs text-slate-500 tabular-nums">
             ເດືອນນີ້ລວມ {formatMoney(financialStats.monthIncome, currency)}
           </div>
         </div>
 
-        <div className="bg-gradient-to-br from-rose-50/90 via-white to-orange-50/75 border border-rose-200/80 rounded-xl p-5 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-medium text-rose-900 mb-3">
-            <span>ລາຍຈ່າຍມື້ນີ້</span>
-            <ArrowDownRight className="w-4 h-4 text-rose-600" />
+        <div className="bg-white border border-teal-950/10 rounded-2xl p-5 shadow-2xs hover:border-rose-700/25 transition-colors">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <span className="text-xs font-semibold text-slate-600">ລາຍຈ່າຍມື້ນີ້</span>
+            <div className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-200/70 text-rose-700 flex items-center justify-center shrink-0">
+              <ArrowDownRight className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-2xl font-semibold text-rose-800 font-mono tabular-nums">
+          <div className="text-2xl font-bold text-rose-700 font-mono tabular-nums">
             {formatMoney(financialStats.todayExpense, currency)}
           </div>
-          <div className="mt-2 text-xs text-slate-600 tabular-nums">
+          <div className="mt-2 text-xs text-slate-500 tabular-nums">
             ເດືອນນີ້ລວມ {formatMoney(financialStats.monthExpense, currency)}
           </div>
         </div>
 
-        <div className="bg-gradient-to-br from-sky-50/90 via-white to-indigo-50/75 border border-sky-200/80 rounded-xl p-5 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-medium text-sky-900 mb-3">
-            <span>ກຳໄລສຸດທິເດືອນນີ້</span>
-            <Wallet className="w-4 h-4 text-sky-700" />
+        <div className="bg-white border border-teal-950/10 rounded-2xl p-5 shadow-2xs hover:border-amber-600/35 transition-colors">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <span className="text-xs font-semibold text-slate-600">ກຳໄລສຸດທິເດືອນນີ້</span>
+            <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-800 flex items-center justify-center shrink-0">
+              <Wallet className="w-4 h-4" />
+            </div>
           </div>
           <div
-            className={`text-2xl font-semibold font-mono tabular-nums ${
+            className={`text-2xl font-bold font-mono tabular-nums ${
               financialStats.monthNet >= 0 ? 'text-slate-900' : 'text-rose-700'
             }`}
           >
             {formatMoney(financialStats.monthNet, currency)}
           </div>
-          <div className="mt-2 text-xs text-slate-600 tabular-nums">
+          <div className="mt-2 text-xs text-slate-500 tabular-nums">
             ປະຈຳເດືອນ {currentMonth}
           </div>
         </div>
@@ -336,10 +344,10 @@ export function DashboardView({
 
       {/* Multi-Building / Multi-Counter Breakdown (Owner Consolidated View) */}
       {buildingComparison.length > 0 && (
-        <div className="bg-white border border-teal-200/90 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xs">
+        <div className="bg-white border border-teal-950/10 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-2xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-200/80 text-[#0B4D45] flex items-center justify-center shrink-0">
                 <Building2 className="w-4 h-4" />
               </div>
               <div>
@@ -351,7 +359,7 @@ export function DashboardView({
                 </p>
               </div>
             </div>
-            <div className="text-xs font-mono font-bold text-teal-900 bg-teal-50 border border-teal-200 px-3 py-1.5 rounded-xl tabular-nums">
+            <div className="text-xs font-mono font-bold text-[#0A3530] bg-teal-50/80 border border-teal-200/80 px-3 py-1.5 rounded-xl tabular-nums">
               ລາຍຮັບລວມທຸກຫຼັງເດືອນນີ້: {formatMoney(financialStats.monthIncome, currency)}
             </div>
           </div>
@@ -362,23 +370,23 @@ export function DashboardView({
                 key={item.building.id}
                 type="button"
                 onClick={() => onSelectBuilding?.(item.building.id)}
-                className="text-left rounded-xl border border-slate-200 hover:border-teal-400 bg-gradient-to-br from-slate-50/70 via-white to-teal-50/30 hover:shadow-sm p-3.5 space-y-2 transition-all cursor-pointer group"
+                className="text-left rounded-xl border border-slate-200/90 hover:border-[#0D6B60]/50 bg-[#F9FBFA] hover:bg-white hover:shadow-xs p-3.5 space-y-2 transition-all cursor-pointer group"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-slate-900 truncate group-hover:text-teal-800">
+                    <div className="text-xs font-bold text-slate-900 truncate group-hover:text-[#0B4D45]">
                       {item.building.name}
                     </div>
                     <div className="text-[10px] font-medium text-teal-700">
                       {item.building.counterLabel || item.building.code} · ພັກ {item.occupiedRooms}/{item.totalRooms} ຫ້ອງ
                     </div>
                   </div>
-                  <span className="px-2 py-0.5 rounded-md bg-teal-100 text-teal-900 font-mono text-[10px] font-bold shrink-0">
+                  <span className="px-2 py-0.5 rounded-md bg-[#0B4D45]/10 text-[#0B4D45] font-mono text-[10px] font-bold shrink-0">
                     {item.building.code}
                   </span>
                 </div>
 
-                <div className="space-y-1 pt-1.5 border-t border-slate-200/80 text-[11px]">
+                <div className="space-y-1 pt-1.5 border-t border-slate-200/70 text-[11px]">
                   <div className="flex justify-between">
                     <span className="text-slate-500">ລາຍຮັບມື້ນີ້:</span>
                     <span className="font-mono font-semibold text-emerald-700 tabular-nums">
@@ -387,7 +395,7 @@ export function DashboardView({
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">ລາຍຮັບເດືອນນີ້:</span>
-                    <span className="font-mono font-bold text-emerald-800 tabular-nums">
+                    <span className="font-mono font-bold text-[#0B4D45] tabular-nums">
                       {formatMoney(item.monthIncome, currency)}
                     </span>
                   </div>
@@ -416,10 +424,10 @@ export function DashboardView({
 
       {/* Main Content Split: 7-Day Financial Trend + Floor Occupancy Matrix */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5">
+        <div className="lg:col-span-7 bg-white border border-teal-950/10 rounded-2xl p-5 shadow-2xs">
           <div className="flex items-center justify-between gap-4 mb-5">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-sm font-bold text-slate-900">
                 ທ່າອ່ຽງລາຍຮັບ ແລະ ລາຍຈ່າຍ 7 ວັນຫຼ້າສຸດ
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">ປຽບທຽບຍອດລາຍຮັບ-ລາຍຈ່າຍປະຈຳວັນ</p>
@@ -427,7 +435,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onNavigate('analytics')}
-              className="text-xs font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap cursor-pointer"
+              className="text-xs font-semibold text-[#0B4D45] hover:text-[#083832] whitespace-nowrap cursor-pointer"
             >
               ເບິ່ງກຣາຟສະຫຼຸບທັງໝົດ
             </button>
@@ -436,11 +444,11 @@ export function DashboardView({
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={last7DaysData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E7ECEA" vertical={false} />
                 <XAxis
                   dataKey="label"
                   tick={{ fontSize: 11, fill: '#64748B' }}
-                  axisLine={{ stroke: '#E2E8F0' }}
+                  axisLine={{ stroke: '#E7ECEA' }}
                   tickLine={false}
                 />
                 <YAxis
@@ -458,29 +466,30 @@ export function DashboardView({
                     name === 'income' ? 'ລາຍຮັບ' : 'ລາຍຈ່າຍ',
                   ]}
                   contentStyle={{
-                    borderRadius: '8px',
-                    border: '1px solid #E2E8F0',
+                    borderRadius: '12px',
+                    border: '1px solid #DDE6E3',
+                    boxShadow: '0 6px 18px rgba(10, 53, 48, 0.08)',
                     fontSize: '12px',
                   }}
                 />
-                <Bar dataKey="income" name="income" fill="#0F766E" radius={[4, 4, 0, 0]} maxBarSize={28} />
-                <Bar dataKey="expense" name="expense" fill="#E11D48" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                <Bar dataKey="income" name="income" fill="#0D7A6F" radius={[5, 5, 0, 0]} maxBarSize={28} />
+                <Bar dataKey="expense" name="expense" fill="#D95362" radius={[5, 5, 0, 0]} maxBarSize={28} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
         {/* Floors Quick Status Matrix */}
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 flex flex-col">
+        <div className="lg:col-span-5 bg-white border border-teal-950/10 rounded-2xl p-5 shadow-2xs flex flex-col">
           <div className="flex items-center justify-between gap-4 mb-4">
             <div className="flex items-center gap-2">
-              <Layers className="w-4 h-4 text-slate-600" />
-              <h3 className="text-sm font-semibold text-slate-900">ສະຖານະແຕ່ລະຊັ້ນ</h3>
+              <Layers className="w-4 h-4 text-[#0B4D45]" />
+              <h3 className="text-sm font-bold text-slate-900">ສະຖານະແຕ່ລະຊັ້ນ</h3>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('floors')}
-              className="text-xs font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap cursor-pointer"
+              className="text-xs font-semibold text-[#0B4D45] hover:text-[#083832] whitespace-nowrap cursor-pointer"
             >
               ຈັດການຊັ້ນ &amp; ຫ້ອງ
             </button>
@@ -492,27 +501,36 @@ export function DashboardView({
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {floorBreakdown.map(({ floor, total, occupied, available, reserved, cleaning, maintenance }) => (
-                <button
-                  key={floor.id}
-                  type="button"
-                  onClick={() => onNavigate('floors', floor.id)}
-                  className="w-full py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 px-2 rounded-lg transition-colors cursor-pointer"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium text-slate-900 truncate">{floor.name}</div>
-                    <div className="text-xs text-slate-600 mt-0.5 tabular-nums">
-                      ວ່າງ ({available}) · ມີແຂກ ({occupied}) · ຈອງ ({reserved}) · ອະນາໄມ ({cleaning}) · ປັບປຸງ ({maintenance})
+              {floorBreakdown.map(({ floor, total, occupied, available, reserved, cleaning, maintenance }) => {
+                const occPct = total > 0 ? Math.round((occupied / total) * 100) : 0;
+                return (
+                  <button
+                    key={floor.id}
+                    type="button"
+                    onClick={() => onNavigate('floors', floor.id)}
+                    className="w-full py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F6F9F8] px-2.5 rounded-xl transition-colors cursor-pointer"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold text-slate-900 truncate">{floor.name}</div>
+                      <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                        ວ່າງ ({available}) · ມີແຂກ ({occupied}) · ຈອງ ({reserved}) · ອະນາໄມ ({cleaning}) · ປັບປຸງ ({maintenance})
+                      </div>
+                      <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#0D7A6F] transition-all duration-300"
+                          style={{ width: `${occPct}%` }}
+                        />
+                      </div>
                     </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="text-xs font-mono font-semibold text-slate-800 tabular-nums">
-                      {occupied}/{total}
+                    <div className="text-right shrink-0 pl-2">
+                      <div className="text-xs font-mono font-bold text-[#0B4D45] tabular-nums">
+                        {occupied}/{total}
+                      </div>
+                      <div className="text-[11px] text-slate-500">ກຳລັງພັກ</div>
                     </div>
-                    <div className="text-[11px] text-slate-500">ກຳລັງພັກ</div>
-                  </div>
-                </button>
-              ))}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -520,16 +538,16 @@ export function DashboardView({
 
       {/* Bottom Tables: Active Stays & Recent Ledger */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <div className="bg-white border border-teal-950/10 rounded-2xl p-5 shadow-2xs">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
-              <CalendarCheck2 className="w-4 h-4 text-slate-600" />
-              <h3 className="text-sm font-semibold text-slate-900">ແຂກທີ່ກຳລັງພັກ &amp; ຈອງລ່ວງໜ້າ</h3>
+              <CalendarCheck2 className="w-4 h-4 text-[#0B4D45]" />
+              <h3 className="text-sm font-bold text-slate-900">ແຂກທີ່ກຳລັງພັກ &amp; ຈອງລ່ວງໜ້າ</h3>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('bookings')}
-              className="text-xs font-medium text-teal-700 hover:text-teal-800 cursor-pointer"
+              className="text-xs font-semibold text-[#0B4D45] hover:text-[#083832] cursor-pointer"
             >
               ເບິ່ງທັງໝົດ
             </button>
@@ -542,22 +560,22 @@ export function DashboardView({
             <DragScrollContainer>
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 text-slate-500">
-                    <th className="text-left py-2 font-medium">ຫ້ອງ</th>
-                    <th className="text-left py-2 font-medium">ຊື່ແຂກ</th>
-                    <th className="text-left py-2 font-medium">Check-Out</th>
-                    <th className="text-right py-2 font-medium">ສະຖານະ</th>
+                  <tr className="border-b border-slate-200 bg-[#F7F9F8] text-slate-600">
+                    <th className="text-left py-2.5 px-2 font-semibold rounded-l-lg">ຫ້ອງ</th>
+                    <th className="text-left py-2.5 px-2 font-semibold">ຊື່ແຂກ</th>
+                    <th className="text-left py-2.5 px-2 font-semibold">Check-Out</th>
+                    <th className="text-right py-2.5 px-2 font-semibold rounded-r-lg">ສະຖານະ</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {activeBookings.map((bk) => (
-                    <tr key={bk.id} className="hover:bg-slate-50">
-                      <td className="py-2.5 font-mono font-semibold text-slate-900 tabular-nums">
+                    <tr key={bk.id} className="hover:bg-[#F7F9F8]">
+                      <td className="py-2.5 px-2 font-mono font-bold text-[#0B4D45] tabular-nums">
                         {bk.roomNumber}
                       </td>
-                      <td className="py-2.5 text-slate-800 font-medium">{bk.guestName}</td>
-                      <td className="py-2.5 font-mono text-slate-500 tabular-nums">{bk.checkOutDate}</td>
-                      <td className="py-2.5 text-right text-slate-700 font-medium">
+                      <td className="py-2.5 px-2 text-slate-800 font-medium">{bk.guestName}</td>
+                      <td className="py-2.5 px-2 font-mono text-slate-500 tabular-nums">{bk.checkOutDate}</td>
+                      <td className="py-2.5 px-2 text-right text-slate-700 font-medium">
                         {BOOKING_STATUS_LABELS[bk.status]}
                       </td>
                     </tr>
@@ -568,13 +586,13 @@ export function DashboardView({
           )}
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <div className="bg-white border border-teal-950/10 rounded-2xl p-5 shadow-2xs">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold text-slate-900">ລາຍການບັນຊີຫຼ້າສຸດ</h3>
+            <h3 className="text-sm font-bold text-slate-900">ລາຍການບັນຊີຫຼ້າສຸດ</h3>
             <button
               type="button"
               onClick={() => onNavigate('ledger')}
-              className="text-xs font-medium text-teal-700 hover:text-teal-800 cursor-pointer"
+              className="text-xs font-semibold text-[#0B4D45] hover:text-[#083832] cursor-pointer"
             >
               ເບິ່ງບັນຊີທັງໝົດ
             </button>
@@ -587,23 +605,23 @@ export function DashboardView({
             <DragScrollContainer>
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 text-slate-500">
-                    <th className="text-left py-2 font-medium">ວັນທີ</th>
-                    <th className="text-left py-2 font-medium">ລາຍລະອຽດ</th>
-                    <th className="text-right py-2 font-medium">ຈຳນວນເງິນ</th>
+                  <tr className="border-b border-slate-200 bg-[#F7F9F8] text-slate-600">
+                    <th className="text-left py-2.5 px-2 font-semibold rounded-l-lg">ວັນທີ</th>
+                    <th className="text-left py-2.5 px-2 font-semibold">ລາຍລະອຽດ</th>
+                    <th className="text-right py-2.5 px-2 font-semibold rounded-r-lg">ຈຳນວນເງິນ</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {recentTransactions.map((tx) => (
-                    <tr key={tx.id} className="hover:bg-slate-50">
-                      <td className="py-2.5 font-mono text-slate-500 tabular-nums whitespace-nowrap">
+                    <tr key={tx.id} className="hover:bg-[#F7F9F8]">
+                      <td className="py-2.5 px-2 font-mono text-slate-500 tabular-nums whitespace-nowrap">
                         {tx.date}
                       </td>
-                      <td className="py-2.5 text-slate-800 max-w-[220px] truncate">
+                      <td className="py-2.5 px-2 text-slate-800 max-w-[220px] truncate">
                         {tx.description} · {getTransactionCategoryLabel(tx)}
                       </td>
                       <td
-                        className={`py-2.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap ${
+                        className={`py-2.5 px-2 text-right font-mono font-semibold tabular-nums whitespace-nowrap ${
                           tx.type === 'income' ? 'text-emerald-700' : 'text-rose-700'
                         }`}
                       >

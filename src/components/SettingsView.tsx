@@ -108,6 +108,7 @@ import { DraggableModal } from './DraggableModal';
 import { DragScrollContainer } from './DragScrollContainer';
 import { FormattedNumberInput } from './FormattedNumberInput';
 import { HotelQrModal } from './HotelQrModal';
+import { PWAInstallButton } from './PWAInstallButton';
 import {
   addDaysToISODate,
   buildScheduledWarningDays,
@@ -642,8 +643,15 @@ export function SettingsView({
   const [fbNewPinInput, setFbNewPinInput] = useState('');
   const [fbLockNotice, setFbLockNotice] = useState<string | null>(null);
 
-  const ownerPortalUrl =
-    typeof window !== 'undefined' ? `${window.location.origin}/?app=owner` : '/?app=owner';
+  const ownerPortalUrl = (() => {
+    const pid = firebaseAppletConfig.projectId || 'xayxana-hotel-sonelay-ltd';
+    if (typeof window === 'undefined') {
+      return `https://${pid}.web.app`;
+    }
+    const origin = window.location.origin.replace(/\/+$/, '');
+    const isLocalHost = origin.includes('localhost') || origin.includes('127.0.0.1');
+    return !isLocalHost && origin ? origin : `https://${pid}.web.app`;
+  })();
 
   async function handleCopyOwnerPortalLink() {
     try {
@@ -2312,32 +2320,33 @@ export function SettingsView({
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="flex items-start gap-3">
                   <img
-                    src="/pwa-192x192.png?v=2"
+                    src="/pwa-192x192.png?v=4"
                     alt={hotelName}
                     className="w-12 h-12 rounded-xl object-cover shadow-xs border border-emerald-700/20 shrink-0"
                   />
                   <div>
                     <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-teal-800 uppercase tracking-wide">
                       <Smartphone className="w-3.5 h-3.5" />
-                      <span>ແອບສຳລັບເຈົ້າຂອງ &amp; ຜູ້ບໍລິຫານ</span>
+                      <span>QR Code &amp; ລິ້ງເວັບໄຊໂຮງແຮມ</span>
                     </div>
                     <h3 className="text-sm sm:text-base font-bold text-slate-900 mt-0.5">
-                      ແຊຣ໌ລິ້ງ &amp; QR ຕິດຕັ້ງໄອຄອນແອບລົງໜ້າຈໍມືຖື / ແທັບເລັດ
+                      ລິ້ງດຽວສຳລັບທຸກຄົນ (ໜ້າເວັບອອນລາຍ &amp; ກົດເຂົ້າລະບົບ)
                     </h3>
                     <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                      ສົ່ງລິ້ງນີ້ໃຫ້ເຈົ້າຂອງ ຫຼື ຜູ້ບໍລິຫານ ເມື່ອເປີດໃນມືຖື/ແທັບເລັດຈະສາມາດເພີ່ມໄອຄອນແອບທີ່ມີໂລໂກ້ໂຮງແຮມລົງໜ້າຈໍຫຼັກ ເພື່ອກົດເຂົ້າຕິດຕາມ ແລະ ບໍລິຫານໄດ້ທັນທີ.
+                      ລູກຄ້າເປີດເບິ່ງໜ້າຈອງອອນລາຍໄດ້ເລີຍ, ສ່ວນເຈົ້າຂອງ/ພະນັກງານໃຊ້ລິ້ງດຽວກັນແລ້ວກົດເຂົ້າສູ່ລະບົບດ້ວຍອີເມວທີ່ໄດ້ຮັບສິດ.
                     </p>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <PWAInstallButton />
                   <button
                     type="button"
                     onClick={() => setShowOwnerQrModal(true)}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-teal-700 to-emerald-700 text-white text-xs font-semibold hover:from-teal-800 hover:to-emerald-800 shadow-xs cursor-pointer"
                   >
                     <QrCode className="w-4 h-4" />
-                    <span>ເປີດ QR ແອບເຈົ້າຂອງ</span>
+                    <span>ເປີດ QR Code</span>
                   </button>
                   <button
                     type="button"
@@ -2352,27 +2361,24 @@ export function SettingsView({
                     ) : (
                       <>
                         <Share2 className="w-3.5 h-3.5" />
-                        <span>ຄັດລອກລິ້ງແຊຣ໌</span>
+                        <span>ຄັດລອກລິ້ງ</span>
                       </>
                     )}
                   </button>
                   <a
-                    href="/?app=owner"
+                    href={ownerPortalUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 text-slate-800 text-xs font-medium hover:bg-slate-50"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    <span>ເປີດໜ້າຕິດຕັ້ງ</span>
+                    <span>ເປີດໜ້າເວັບ</span>
                   </a>
                 </div>
               </div>
 
               <div className="bg-white/90 border border-teal-200/80 rounded-xl px-3.5 py-2 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-teal-900 break-all">{ownerPortalUrl}</span>
-                <span className="text-[11px] text-slate-500">
-                  ຮອງຮັບ iPhone / iPad (Safari Add to Home Screen) &amp; Android Chrome
-                </span>
               </div>
             </div>
           )}
@@ -5368,8 +5374,6 @@ export function SettingsView({
         open={showOwnerQrModal}
         onClose={() => setShowOwnerQrModal(false)}
         hotelName={hotelName}
-        allowOwnerShare
-        initialQrMode="owner"
       />
     </div>
   );
