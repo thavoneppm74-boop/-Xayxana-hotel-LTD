@@ -8,11 +8,11 @@ import {
   Building2,
   CalendarCheck2,
   CheckCheck,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
   Globe,
+  Home,
   ImagePlus,
   KeyRound,
   LayoutDashboard,
@@ -28,7 +28,6 @@ import {
   Settings,
   ShieldAlert,
   Sparkles,
-  UserCheck,
   UtensilsCrossed,
   Volume2,
   VolumeX,
@@ -52,8 +51,9 @@ import { SettingsView, type SettingsSubTab } from './components/SettingsView';
 import { OnlineBookingView } from './components/OnlineBookingView';
 import { RoomTypesView } from './components/RoomTypesView';
 import { OperationsView } from './components/OperationsView';
+import { HomeLauncherView, type UnsavedDraftInfo } from './components/HomeLauncherView';
+import { RoomStoriesStrip } from './components/RoomStoriesStrip';
 import { DraggableModal } from './components/DraggableModal';
-import { DragScrollContainer } from './components/DragScrollContainer';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import firebaseAppletConfig from '../firebase-applet-config.json';
 import firestoreRulesRaw from '../firestore.rules?raw';
@@ -99,10 +99,8 @@ import {
   DEFAULT_BUILDING_ID,
   DEFAULT_STAFF_TABS,
   formatMoney,
-  formatTimestampHHMM,
   getPositionLabel,
   getTodayISO,
-  isBookingNewCheckInToday,
   normalizeNavPermissions,
   resolveHotelBuildings,
   resolveRecordBuildingId,
@@ -225,7 +223,19 @@ function HotelAppShell() {
   const [dismissedWarningMilestone, setDismissedWarningMilestone] = useState<string | null>(null);
   const [showExpiredLockModal, setShowExpiredLockModal] = useState(false);
   const [showBlockedActionAlert, setShowBlockedActionAlert] = useState(false);
+  const [showLauncherHome, setShowLauncherHome] = useState<boolean>(true);
+  const [idleTimeoutSeconds, setIdleTimeoutSeconds] = useState<number>(() => {
+    try {
+      const saved = window.localStorage.getItem('xayxana_launcher_idle_sec');
+      const parsed = saved !== null ? Number(saved) : 120;
+      return Number.isFinite(parsed) && parsed >= 0 ? parsed : 120;
+    } catch {
+      return 120;
+    }
+  });
+  const [unsavedDraft, setUnsavedDraft] = useState<UnsavedDraftInfo | null>(null);
 
+  const dirtyFormElRef = useRef<HTMLElement | null>(null);
   const hasShownInitialLockPopupRef = useRef(false);
   const autoSeedTriggeredRef = useRef(false);
   const publicSyncRef = useRef(false);
@@ -1200,6 +1210,7 @@ function HotelAppShell() {
   }, [scopedRooms, pendingOnlineRoomMap, bookingsByIdMap, today]);
 
   function openRoomFromAnywhere(roomId?: string, roomNumber?: string, floorId?: string) {
+    setShowLauncherHome(false);
     if (!allowedTabs.includes('floors')) {
       setActiveTab('bookings');
       return;
@@ -1223,6 +1234,7 @@ function HotelAppShell() {
   }
 
   function handleNotificationNavigate(ntf: HotelNotification) {
+    setShowLauncherHome(false);
     if (!ntf.read) void markNotificationRead(ntf.id);
     const isMeetingNotif =
       ntf.type === 'online_meeting' ||
@@ -1263,6 +1275,50 @@ function HotelAppShell() {
       setActiveTab('bookings');
     }
   }
+
+  // Idle Screen-Saver Timer: return to Home Launcher automatically when workspace is idle
+  useEffect(() => {
+    if (
+      !user ||
+      !isAuthorized ||
+      ownerPortalMode ||
+      viewMode !== 'admin' ||
+      showLauncherHome ||
+      idleTimeoutSeconds <= 0
+    ) {
+      return;
+    }
+
+    let timerId: number | null = null;
+    const resetTimer = () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => {
+        setMobileMenuOpen(false);
+        setShowNotifPanel(false);
+        setShowLauncherHome(true);
+      }, idleTimeoutSeconds * 1000);
+    };
+
+    const events: (keyof WindowEventMap)[] = [
+      'mousemove',
+      'mousedown',
+      'keydown',
+      'touchstart',
+      'scroll',
+      'input',
+    ];
+    for (const evt of events) {
+      window.addEventListener(evt, resetTimer, { passive: true, capture: true });
+    }
+    resetTimer();
+
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      for (const evt of events) {
+        window.removeEventListener(evt, resetTimer, true);
+      }
+    };
+  }, [user, isAuthorized, ownerPortalMode, viewMode, showLauncherHome, idleTimeoutSeconds]);
 
   async function handleGoogleSignIn(): Promise<boolean> {
     setSigningIn(true);
@@ -1314,10 +1370,14 @@ function HotelAppShell() {
         onSignInRedirect={handleGoogleSignInRedirect}
         onSignOut={async () => {
           setViewMode('public');
+          setShowLauncherHome(true);
+          setUnsavedDraft(null);
+          dirtyFormElRef.current = null;
           await signOutUser();
         }}
         onEnterManagement={() => {
           setOwnerPortalMode(false);
+          setShowLauncherHome(true);
           setViewMode('admin');
         }}
         onOpenPublicWebsite={() => {
@@ -1340,9 +1400,15 @@ function HotelAppShell() {
         onSignInRedirect={handleGoogleSignInRedirect}
         onSignOut={async () => {
           setViewMode('public');
+          setShowLauncherHome(true);
+          setUnsavedDraft(null);
+          dirtyFormElRef.current = null;
           await signOutUser();
         }}
-        onEnterManagement={() => setViewMode('admin')}
+        onEnterManagement={() => {
+          setShowLauncherHome(true);
+          setViewMode('admin');
+        }}
       />
     );
   }
@@ -1380,10 +1446,58 @@ function HotelAppShell() {
     </button>
   );
 
+  const userRoleLabel = isBootstrappedEmail
+    ? 'ຜູ້ພັດທະນາລະບົບ (Developer)'
+    : isAdmin
+    ? selfAdminRecord?.roleLabel ||
+      (selfAdminRecord?.displayAsOwner !== false ? 'ເຈົ້າຂອງໂຮງແຮມ' : 'ຜູ້ບໍລິຫານ (Admin)')
+    : `ພະນັກງານ${staffSelfMember?.position ? ` · ${getPositionLabel(staffSelfMember.position)}` : ''}`;
+
+  const handleChangeIdleTimeout = (seconds: number) => {
+    setIdleTimeoutSeconds(seconds);
+    try {
+      window.localStorage.setItem('xayxana_launcher_idle_sec', String(seconds));
+    } catch {
+      // ignore storage failure
+    }
+  };
+
+  const handleLauncherSelectNav = (tab: NavTab) => {
+    if (licenseEval.isLocked && tab !== 'settings') {
+      setShowBlockedActionAlert(true);
+      return;
+    }
+    if (unsavedDraft && unsavedDraft.tab !== tab) {
+      dirtyFormElRef.current = null;
+      setUnsavedDraft(null);
+    }
+    setActiveTab(tab);
+    setMobileMenuOpen(false);
+    setShowLauncherHome(false);
+    if (tab !== 'floors') setFloorJumpId(undefined);
+    if (licenseEval.isLocked && tab === 'settings') {
+      setForcedSettingsSubTab('about');
+    }
+  };
+
+  const handleResumeDraft = () => {
+    if (unsavedDraft) {
+      setActiveTab(unsavedDraft.tab);
+    }
+    setMobileMenuOpen(false);
+    setShowLauncherHome(false);
+  };
+
+  const handleDismissDraft = () => {
+    dirtyFormElRef.current = null;
+    setUnsavedDraft(null);
+  };
+
   const jumpToSystemUpdate = () => {
     setShowExpiredLockModal(false);
     setShowBlockedActionAlert(false);
     setMobileMenuOpen(false);
+    setShowLauncherHome(false);
     setActiveTab('settings');
     setForcedSettingsSubTab('about');
     setOpenSystemUpdateSignal((n) => n + 1);
@@ -1412,14 +1526,100 @@ function HotelAppShell() {
     setShowBlockedActionAlert(true);
   };
 
+  const handleWorkspaceInputCapture = (e: React.FormEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (!target || target.closest('[data-launcher-ignore="true"]')) return;
+    if (
+      !(target instanceof HTMLInputElement) &&
+      !(target instanceof HTMLTextAreaElement) &&
+      !(target instanceof HTMLSelectElement)
+    ) {
+      return;
+    }
+    const formOrDialog = (target.closest('form') || target.closest('[role="dialog"]')) as HTMLElement | null;
+    if (!formOrDialog) return;
+    dirtyFormElRef.current = formOrDialog;
+    setUnsavedDraft({ tab: activeTab, label: currentNavItem.label });
+  };
+
+  const handleWorkspaceSubmitCapture = () => {
+    if (licenseEval.isLocked) return;
+    dirtyFormElRef.current = null;
+    setUnsavedDraft(null);
+  };
+
+  const handleWorkspaceClickCapture = () => {
+    if (!dirtyFormElRef.current) return;
+    window.setTimeout(() => {
+      if (dirtyFormElRef.current && !dirtyFormElRef.current.isConnected) {
+        dirtyFormElRef.current = null;
+        setUnsavedDraft(null);
+      }
+    }, 90);
+  };
+
   return (
     <div
       className="min-h-screen bg-[#F5F7F6] flex"
       onClickCapture={handleLockedClickCapture}
       onSubmitCapture={handleLockedSubmitCapture}
     >
+      {/* Dedicated Home Launcher Hub / Idle Screen-Saver Page */}
+      {showLauncherHome && (
+        <HomeLauncherView
+          hotelName={hotelName}
+          userName={userName}
+          userEmail={user.email || ''}
+          userRoleLabel={userRoleLabel}
+          userPhotoUrl={user.photoURL}
+          currency={currency}
+          bookings={scopedBookings}
+          rooms={scopedRooms}
+          onlineBookings={scopedOnlineBookings}
+          storyRooms={!dataLoading ? storyRooms : []}
+          pendingOnlineRoomMap={pendingOnlineRoomMap}
+          bookingsByIdMap={bookingsByIdMap}
+          canOpenRooms={allowedTabs.includes('floors')}
+          navItems={visibleNavItems}
+          pendingOnlineCount={pendingOnlineCount}
+          pendingOnlineMeetingsCount={pendingOnlineMeetingsCount}
+          totalAlertBadgeCount={totalAlertBadgeCount}
+          unsavedDraft={unsavedDraft}
+          idleTimeoutSeconds={idleTimeoutSeconds}
+          onChangeIdleTimeout={handleChangeIdleTimeout}
+          buildings={activeBuildings}
+          activeBuildingId={activeBuildingId}
+          lockedBuildingId={lockedBuildingId}
+          onSelectBuilding={
+            lockedBuildingId
+              ? undefined
+              : (id) => {
+                  setSelectedBuildingId(id);
+                  setFloorJumpId(undefined);
+                }
+          }
+          isLicenseLocked={licenseEval.isLocked}
+          onSelectNavItem={handleLauncherSelectNav}
+          onResumeDraft={handleResumeDraft}
+          onDismissDraft={handleDismissDraft}
+          onSelectRoom={(roomId, roomNumber, floorId) =>
+            openRoomFromAnywhere(roomId, roomNumber, floorId)
+          }
+          onOpenCustomerBillingHub={() => setShowCustomerBillingHub(true)}
+          onOpenPublicWebsite={() => setViewMode('public')}
+          onSignOut={() => {
+            setViewMode('public');
+            setShowLauncherHome(true);
+            setUnsavedDraft(null);
+            dirtyFormElRef.current = null;
+            void signOutUser();
+          }}
+          onOpenHotelProfile={() => setShowHotelPopup(true)}
+        />
+      )}
+
       {/* Tablet-Style Overlay Navigation Drawer — Hidden by default, auto-hides on selection */}
-      {mobileMenuOpen && (
+      {!showLauncherHome && mobileMenuOpen && (
         <div className="fixed inset-0 z-[70] flex">
           <div
             data-license-allow="true"
@@ -1442,6 +1642,18 @@ function HotelAppShell() {
               </button>
             </div>
             <nav className="flex-1 px-3 py-4 space-y-1.5 overflow-y-auto no-scrollbar">
+              <button
+                type="button"
+                data-license-allow="true"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setShowLauncherHome(true);
+                }}
+                className="w-full flex items-center gap-3 px-3 py-2.5 text-xs rounded-xl border border-amber-300/80 bg-amber-50 hover:bg-amber-100 text-amber-950 font-bold shadow-2xs transition-all whitespace-nowrap cursor-pointer mb-2"
+              >
+                <Home className="w-4 h-4 text-amber-700 shrink-0" />
+                <span className="truncate">ກັບຄືນໜ້າຫຼັກ (ບັອກເມນູ)</span>
+              </button>
               {visibleNavItems.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.key;
@@ -1457,6 +1669,10 @@ function HotelAppShell() {
                     type="button"
                     data-license-allow={item.key === 'settings' ? 'true' : undefined}
                     onClick={() => {
+                      if (unsavedDraft && unsavedDraft.tab !== item.key) {
+                        dirtyFormElRef.current = null;
+                        setUnsavedDraft(null);
+                      }
                       setActiveTab(item.key);
                       setMobileMenuOpen(false);
                       if (item.key !== 'floors') setFloorJumpId(undefined);
@@ -1512,14 +1728,7 @@ function HotelAppShell() {
                 <div className="min-w-0">
                   <div className="text-xs font-semibold text-slate-900 truncate">{userName}</div>
                   <div className="text-[10px] font-semibold text-[#0B4D45] truncate">
-                    {isBootstrappedEmail
-                      ? 'ຜູ້ພັດທະນາລະບົບ (Developer)'
-                      : isAdmin
-                      ? selfAdminRecord?.roleLabel ||
-                        (selfAdminRecord?.displayAsOwner !== false
-                          ? 'ເຈົ້າຂອງໂຮງແຮມ'
-                          : 'ຜູ້ບໍລິຫານ (Admin)')
-                      : `ພະນັກງານ${staffSelfMember?.position ? ` · ${getPositionLabel(staffSelfMember.position)}` : ''}`}
+                    {userRoleLabel}
                   </div>
                   <div className="text-[10px] text-slate-500 truncate">{user.email}</div>
                 </div>
@@ -1541,6 +1750,9 @@ function HotelAppShell() {
                 onClick={() => {
                   setMobileMenuOpen(false);
                   setViewMode('public');
+                  setShowLauncherHome(true);
+                  setUnsavedDraft(null);
+                  dirtyFormElRef.current = null;
                   void signOutUser();
                 }}
                 className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg shadow-2xs cursor-pointer"
@@ -1553,11 +1765,33 @@ function HotelAppShell() {
         </div>
       )}
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
+      {/* Main Content Area — Kept mounted in memory so unfinished forms stay preserved when idle/launcher returns */}
+      <div
+        className={showLauncherHome ? 'hidden' : 'flex-1 flex flex-col min-w-0'}
+        onInputCapture={handleWorkspaceInputCapture}
+        onChangeCapture={handleWorkspaceInputCapture}
+        onSubmitCapture={handleWorkspaceSubmitCapture}
+        onClickCapture={handleWorkspaceClickCapture}
+      >
         {/* Top Bar */}
         <header className="min-h-16 h-auto py-2 bg-white border-b border-teal-950/10 px-3 sm:px-6 flex flex-wrap items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30 shadow-2xs">
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <button
+              type="button"
+              data-license-allow="true"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setShowNotifPanel(false);
+                setShowLauncherHome(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs font-bold transition-colors cursor-pointer shrink-0 shadow-2xs"
+              title="ກັບໄປໜ້າຫຼັກ (ບັອກເມນູ)"
+              aria-label="ກັບໄປໜ້າຫຼັກ"
+            >
+              <Home className="w-4 h-4 text-amber-700" />
+              <span>ໜ້າຫຼັກ</span>
+            </button>
+
             <button
               type="button"
               data-license-allow="true"
@@ -2041,154 +2275,15 @@ function HotelAppShell() {
 
         {/* Floating Messenger-Stories-Style Horizontal Room Status Strip (Touch/Drag/Wheel) */}
         {!dataLoading && storyRooms.length > 0 && allowedTabs.includes('floors') && (
-          <div className="sticky top-16 z-20 bg-white border-b border-teal-950/10 px-3 sm:px-6 py-2">
-            <DragScrollContainer className="flex items-center gap-3 py-0.5 max-w-[1440px] mx-auto">
-                {storyRooms.map((room) => {
-                  const ob = pendingOnlineRoomMap.get(room.id);
-                  const bk = room.currentBookingId
-                    ? bookingsByIdMap.get(room.currentBookingId)
-                    : undefined;
-                  const isDueOut = Boolean(
-                    bk && bk.status === 'checked_in' && bk.checkOutDate <= today
-                  );
-                  const isNewCheckIn =
-                    room.status === 'occupied' && isBookingNewCheckInToday(bk, today);
-                  const checkInHHMM = bk
-                    ? formatTimestampHHMM(bk.checkedInAt ?? bk.createdAt)
-                    : '';
-                  const bookedHHMM = ob
-                    ? formatTimestampHHMM(ob.createdAt)
-                    : bk
-                      ? formatTimestampHHMM(bk.bookedAt ?? bk.createdAt)
-                      : '';
-                  const onlineBookedHHMM = ob
-                    ? bookedHHMM
-                    : bk?.source === 'online'
-                      ? bookedHHMM
-                      : '';
-
-                  let ringClass =
-                    'from-emerald-50 to-teal-100 border-emerald-400 text-emerald-950';
-                  let statusShort = 'ຫວ່າງ';
-                  let guestShort = 'ຫວ່າງ';
-                  let StatusBadgeIcon = CheckCircle2;
-                  let badgeBg = 'bg-emerald-600';
-
-                  if (ob) {
-                    ringClass =
-                      'from-fuchsia-100 to-purple-200 border-fuchsia-600 ring-2 ring-fuchsia-300 text-fuchsia-950';
-                    statusShort = onlineBookedHHMM ? `ຈອງ ${onlineBookedHHMM}` : 'ລໍຢືນຢັນ';
-                    guestShort = ob.guestName;
-                    StatusBadgeIcon = Globe;
-                    badgeBg = 'bg-fuchsia-600';
-                  } else if (isDueOut) {
-                    ringClass =
-                      'from-rose-100 to-amber-100 border-rose-500 ring-2 ring-rose-300 text-rose-950';
-                    statusShort = 'ອອກມື້ນີ້';
-                    guestShort = bk?.guestName || 'Check-Out';
-                    StatusBadgeIcon = Bell;
-                    badgeBg = 'bg-rose-600';
-                  } else if (room.status === 'reserved') {
-                    const bookedPrefix = bookedHHMM ? `ຈອງ ${bookedHHMM}/` : '';
-                    ringClass =
-                      bk && bk.checkInDate <= today
-                        ? 'from-rose-100 to-amber-100 border-rose-500 ring-2 ring-rose-300 text-rose-950'
-                        : 'from-amber-100 to-yellow-100 border-amber-500 text-amber-950';
-                    statusShort =
-                      bk && bk.checkInDate < today
-                        ? `${bookedPrefix}ກາຍມື້ເຂົ້າ`
-                        : bk && bk.checkInDate === today
-                          ? `${bookedPrefix}ເຂົ້າມື້ນີ້`
-                          : bk && bk.checkInDate > today
-                            ? `${bookedPrefix}ເຂົ້າມື້ຖັດໄປ`
-                            : bookedHHMM
-                              ? `ຈອງ ${bookedHHMM}`
-                              : 'ຈອງແລ້ວ';
-                    guestShort = bk?.guestName || room.currentGuestName || 'ຈອງແລ້ວ';
-                    StatusBadgeIcon = KeyRound;
-                    badgeBg = bk && bk.checkInDate <= today ? 'bg-rose-600' : 'bg-amber-600';
-                  } else if (room.status === 'occupied' && isNewCheckIn) {
-                    ringClass =
-                      'from-emerald-100 to-teal-100 border-emerald-500 ring-2 ring-emerald-300 text-emerald-950';
-                    statusShort = checkInHHMM ? `ເຂົ້າ ${checkInHHMM}` : 'ເຂົ້າພັກໃໝ່';
-                    guestShort = bk?.guestName || room.currentGuestName || 'ເຂົ້າພັກ';
-                    StatusBadgeIcon = UserCheck;
-                    badgeBg = 'bg-emerald-600';
-                  } else if (room.status === 'occupied') {
-                    ringClass =
-                      'from-sky-100 to-cyan-100 border-sky-500 text-sky-950';
-                    statusShort = 'ພັກແລ້ວ';
-                    guestShort = bk?.guestName || room.currentGuestName || 'ມີແຂກ';
-                    StatusBadgeIcon = UserCheck;
-                    badgeBg = 'bg-sky-600';
-                  } else if (room.status === 'cleaning') {
-                    ringClass =
-                      'from-violet-100 to-purple-100 border-violet-400 text-violet-950';
-                    statusShort = 'ອະນາໄມ';
-                    guestShort = 'ອະນາໄມ';
-                    StatusBadgeIcon = Sparkles;
-                    badgeBg = 'bg-violet-600';
-                  } else if (room.status === 'maintenance') {
-                    ringClass =
-                      'from-rose-100 to-red-100 border-rose-400 text-rose-950';
-                    statusShort = 'ສ້ອມແປງ';
-                    guestShort = 'ສ້ອມແປງ';
-                    StatusBadgeIcon = Wrench;
-                    badgeBg = 'bg-rose-600';
-                  }
-
-                  return (
-                    <button
-                      key={room.id}
-                      type="button"
-                      onClick={() =>
-                        openRoomFromAnywhere(room.id, room.roomNumber, room.floorId)
-                      }
-                      className="flex flex-col items-center gap-1 w-16 shrink-0 group cursor-pointer"
-                      title={`ຫ້ອງ ${room.roomNumber} · ${statusShort}${guestShort !== 'ຫວ່າງ' ? ` (${guestShort})` : ''}`}
-                    >
-                      <div
-                        className={`relative w-12 h-12 rounded-full bg-gradient-to-br border-2 flex flex-col items-center justify-center leading-none transition-transform group-hover:scale-105 ${ringClass}`}
-                      >
-                        <span className="font-mono font-bold text-xs">{room.roomNumber}</span>
-                        <span className="text-[9px] opacity-75 font-mono mt-0.5">
-                          ຊ{room.floorNumber}
-                        </span>
-                        <span
-                          className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full ${badgeBg} text-white flex items-center justify-center ring-2 ring-white`}
-                        >
-                          <StatusBadgeIcon className="w-2.5 h-2.5" />
-                        </span>
-                      </div>
-                      <div className="w-full text-center leading-tight">
-                        <div className="text-[10px] font-semibold text-slate-800 truncate">
-                          {guestShort}
-                        </div>
-                        <div
-                          className={`text-[9px] font-medium truncate ${
-                            ob
-                              ? 'text-fuchsia-700 font-bold'
-                              : isDueOut
-                              ? 'text-rose-700 font-bold'
-                              : room.status === 'reserved' && bk && bk.checkInDate <= today
-                              ? 'text-rose-700 font-bold'
-                              : isNewCheckIn
-                              ? 'text-emerald-700 font-bold'
-                              : room.status === 'occupied'
-                              ? 'text-sky-700'
-                              : room.status === 'reserved'
-                              ? 'text-amber-700 font-bold'
-                              : 'text-slate-500'
-                          }`}
-                        >
-                          {statusShort}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-            </DragScrollContainer>
-          </div>
+          <RoomStoriesStrip
+            storyRooms={storyRooms}
+            pendingOnlineRoomMap={pendingOnlineRoomMap}
+            bookingsByIdMap={bookingsByIdMap}
+            today={today}
+            onSelectRoom={(roomId, roomNumber, floorId) =>
+              openRoomFromAnywhere(roomId, roomNumber, floorId)
+            }
+          />
         )}
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
