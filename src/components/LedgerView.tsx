@@ -1,5 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import {
+  CheckCircle2,
+  CreditCard,
   AlertTriangle,
   ArrowDownRight,
   ArrowUpRight,
@@ -25,16 +27,19 @@ import {
   EXPENSE_CATEGORIES,
   formatDualUnitQty,
   formatMoney,
+  getBookingCheckedOutDateISO,
   getTodayISO,
   getTransactionCategoryLabel,
   INCOME_CATEGORIES,
   PAYMENT_METHOD_LABELS,
   resolveRecordBuildingId,
+  type Booking,
   type CurrencyCode,
   type CustomTransactionCategory,
   type EntryUnitMode,
   type Floor,
   type HotelBuilding,
+  type HotelOperation,
   type PaymentMethod,
   type Transaction,
   type TransactionCategory,
@@ -46,6 +51,8 @@ import {
   createTransactionsBatch,
   deleteCustomCategory,
   deleteTransaction,
+  settleBookingDebtPayment,
+  updateHotelOperationWithSync,
   updateTransaction,
 } from '../lib/hotelService';
 import { FormattedNumberInput } from './FormattedNumberInput';
@@ -54,6 +61,8 @@ import { DragScrollContainer } from './DragScrollContainer';
 
 interface LedgerViewProps {
   transactions: Transaction[];
+  bookings?: Booking[];
+  operations?: HotelOperation[];
   floors: Floor[];
   customCategories?: CustomTransactionCategory[];
   currency: CurrencyCode;
@@ -68,8 +77,38 @@ interface LedgerViewProps {
   onCloseExternalModal?: () => void;
 }
 
+type LedgerDebtEntry =
+  | {
+      source: 'booking';
+      id: string;
+      date: string;
+      title: string;
+      customerName: string;
+      phone: string;
+      refLabel: string;
+      totalAmount: number;
+      paidAmount: number;
+      balance: number;
+      booking: Booking;
+    }
+  | {
+      source: 'minimart';
+      id: string;
+      date: string;
+      title: string;
+      customerName: string;
+      phone: string;
+      refLabel: string;
+      totalAmount: number;
+      paidAmount: number;
+      balance: number;
+      operation: HotelOperation;
+    };
+
 export function LedgerView({
   transactions,
+  bookings = [],
+  operations = [],
   floors,
   customCategories = [],
   currency,
@@ -86,13 +125,21 @@ export function LedgerView({
   const today = getTodayISO();
   const [typeFilter, setTypeFilter] = useState<'all' | TransactionType>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [periodMode, setPeriodMode] = useState<'all' | 'day' | 'month' | 'year' | 'custom'>('all');
+  const [periodMode, setPeriodMode] = useState<'all' | 'day' | 'month' | 'year' | 'custom'>('day');
   const [selectedDay, setSelectedDay] = useState<string>(today);
   const [selectedMonth, setSelectedMonth] = useState<string>(today.slice(0, 7));
   const [selectedYear, setSelectedYear] = useState<string>(today.slice(0, 4));
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Debt tracking & settlement state
+  const [debtViewScope, setDebtViewScope] = useState<'period' | 'all'>('period');
+  const [activeDebtEntry, setActiveDebtEntry] = useState<LedgerDebtEntry | null>(null);
+  const [debtPayAmount, setDebtPayAmount] = useState(0);
+  const [debtPayMethod, setDebtPayMethod] = useState<PaymentMethod>('cash');
+  const [debtPayNote, setDebtPayNote] = useState('');
+  const [debtActionError, setDebtActionError] = useState<string | null>(null);
 
   // Quick Add Category State (in Breakdown section)
   const [showAddCategoryForm, setShowAddCategoryForm] = useState(false);
@@ -425,6 +472,81 @@ export function LedgerView({
     }
     return { income, expense, net: income - expense };
   }, [filtered]);
+
+  const { allUnpaidDebts, visibleUnpaidDebts, visibleDebtTotal, allDebtTotal } = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list: LedgerDebtEntry[] = [];
+
+    for (const bk of bookings) {
+      if (bk.status === 'cancelled') continue;
+      const balance = Math.max(0, (bk.totalAmount || 0) - (bk.paidAmount || 0));
+      if (balance <= 0) continue;
+      const dueDate =
+        bk.status === 'checked_out'
+          ? getBookingCheckedOutDateISO(bk) || bk.checkOutDate
+          : bk.checkOutDate;
+      list.push({
+        source: 'booking',
+        id: `bk_${bk.id}`,
+        date: dueDate,
+        title: `ຄ່າຫ້ອງ ${bk.roomNumber} (${bk.status === 'checked_out' ? 'ອອກແລ້ວ' : 'ກຳລັງພັກ/ຈອງ'})`,
+        customerName: bk.guestName,
+        phone: bk.guestPhone || '',
+        refLabel: bk.bookingCode,
+        totalAmount: bk.totalAmount,
+        paidAmount: bk.paidAmount,
+        balance,
+        booking: bk,
+      });
+    }
+
+    for (const op of operations) {
+      if (op.kind !== 'minimart_debt' || op.status === 'cancelled') continue;
+      const balance = Math.max(0, (op.amount || 0) - (op.paidAmount || 0));
+      if (balance <= 0) continue;
+      list.push({
+        source: 'minimart',
+        id: `op_${op.id}`,
+        date: op.date,
+        title: op.title || 'ຕິດໜີ້ມິນິມາກ',
+        customerName: op.customerOrAssignee || 'ລູກຄ້າ',
+        phone: op.customerPhone || '',
+        refLabel: op.locationOrRoom || 'ພາຍນອກ',
+        totalAmount: op.amount,
+        paidAmount: op.paidAmount,
+        balance,
+        operation: op,
+      });
+    }
+
+    const searched = list
+      .filter((entry) => {
+        if (!q) return true;
+        return (
+          entry.title.toLowerCase().includes(q) ||
+          entry.customerName.toLowerCase().includes(q) ||
+          entry.phone.toLowerCase().includes(q) ||
+          entry.refLabel.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => b.date.localeCompare(a.date) || b.balance - a.balance);
+
+    const periodFiltered =
+      debtViewScope === 'all'
+        ? searched
+        : searched.filter(
+            (entry) =>
+              (!effectiveDateFrom || entry.date >= effectiveDateFrom) &&
+              (!effectiveDateTo || entry.date <= effectiveDateTo)
+          );
+
+    return {
+      allUnpaidDebts: searched,
+      visibleUnpaidDebts: periodFiltered,
+      visibleDebtTotal: periodFiltered.reduce((s, e) => s + e.balance, 0),
+      allDebtTotal: searched.reduce((s, e) => s + e.balance, 0),
+    };
+  }, [bookings, operations, searchQuery, debtViewScope, effectiveDateFrom, effectiveDateTo]);
 
   // Paired buy-to-resell category summary: ONLY categories present in BOTH income & expense
   const pairedResellCategories = useMemo(() => {
@@ -1614,11 +1736,12 @@ export function LedgerView({
               ))}
           </select>
 
-          {(periodMode !== 'all' || dateFrom || dateTo || categoryFilter !== 'all' || searchQuery) && (
+          {(periodMode !== 'day' || selectedDay !== today || dateFrom || dateTo || categoryFilter !== 'all' || searchQuery) && (
             <button
               type="button"
               onClick={() => {
-                setPeriodMode('all');
+                setPeriodMode('day');
+                setSelectedDay(today);
                 setDateFrom('');
                 setDateTo('');
                 setCategoryFilter('all');
@@ -1631,7 +1754,7 @@ export function LedgerView({
           )}
         </div>
 
-        {/* Period Tabs: All / Daily / Monthly / Yearly / Custom Date Range */}
+        {/* Period Tabs: Daily (default) / Monthly / Yearly / Custom Date Range / All */}
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
           <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600">
             <Calendar className="w-3.5 h-3.5 text-teal-700" />
@@ -1640,11 +1763,11 @@ export function LedgerView({
           <div className="inline-flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-lg">
             {(
               [
-                { key: 'all', label: 'ທັງໝົດ' },
                 { key: 'day', label: 'ລາຍວັນ' },
                 { key: 'month', label: 'ລາຍເດືອນ' },
                 { key: 'year', label: 'ລາຍປີ' },
                 { key: 'custom', label: 'ເລືອກຊ່ວງວັນທີ' },
+                { key: 'all', label: 'ທັງໝົດ' },
               ] as const
             ).map((opt) => (
               <button
@@ -1736,16 +1859,16 @@ export function LedgerView({
 
       {/* Multi-Building Financial Breakdown (When Owner views All Buildings) */}
       {activeBuildingId === 'all' && buildings.length > 1 && (
-        <div className="bg-white border border-teal-200 rounded-xl p-3.5 space-y-2.5">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-teal-950 flex items-center gap-1.5">
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2.5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-slate-900 flex items-center gap-1.5">
               <Building2 className="w-4 h-4 text-teal-700" />
               <span>ສະຫຼຸບບັນຊີແຍກຕາມແຕ່ລະຫຼັງ ({periodLabel})</span>
             </span>
             <span className="text-[11px] text-slate-500">ກົດເລືອກຫຼັງເພື່ອເບິ່ງສະເພາະຫຼັງນັ້ນ</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
-            {buildings.map((bldg) => {
+            {buildings.map((bldg, idx) => {
               let bInc = 0;
               let bExp = 0;
               for (const tx of dateAndSearchFiltered) {
@@ -1754,30 +1877,42 @@ export function LedgerView({
                 else bExp += tx.amount;
               }
               const bNet = bInc - bExp;
+              const palette = [
+                'from-teal-100 via-emerald-50 to-cyan-100 border-teal-300 hover:border-teal-500',
+                'from-sky-100 via-blue-50 to-indigo-100 border-sky-300 hover:border-sky-500',
+                'from-amber-100 via-orange-50 to-yellow-100 border-amber-300 hover:border-amber-500',
+                'from-violet-100 via-purple-50 to-fuchsia-100 border-violet-300 hover:border-violet-500',
+              ][idx % 4];
+              const badgePalette = [
+                'bg-teal-700 text-white',
+                'bg-sky-700 text-white',
+                'bg-amber-700 text-white',
+                'bg-violet-700 text-white',
+              ][idx % 4];
               return (
                 <button
                   key={bldg.id}
                   type="button"
                   onClick={() => onSelectBuilding?.(bldg.id)}
-                  className="text-left rounded-xl border border-slate-200 hover:border-teal-400 bg-slate-50/70 hover:bg-teal-50/40 p-2.5 text-[11px] space-y-1 transition-colors cursor-pointer"
+                  className={`text-left rounded-xl border bg-gradient-to-br ${palette} p-3 text-[11px] space-y-1 transition-all cursor-pointer shadow-xs`}
                 >
                   <div className="flex items-center justify-between gap-1 font-bold text-slate-900">
                     <span className="truncate">{bldg.name}</span>
-                    <span className="px-1.5 py-0.5 rounded bg-teal-100 text-teal-900 font-mono text-[10px]">
+                    <span className={`px-1.5 py-0.5 rounded font-mono text-[10px] ${badgePalette}`}>
                       {bldg.code}
                     </span>
                   </div>
-                  <div className="flex justify-between text-emerald-700 font-mono">
+                  <div className="flex justify-between text-emerald-800 font-mono">
                     <span>ຮັບ:</span>
                     <span className="font-semibold">+{formatMoney(bInc, currency)}</span>
                   </div>
-                  <div className="flex justify-between text-rose-700 font-mono">
+                  <div className="flex justify-between text-rose-800 font-mono">
                     <span>ຈ່າຍ:</span>
                     <span className="font-semibold">-{formatMoney(bExp, currency)}</span>
                   </div>
-                  <div className="flex justify-between pt-1 border-t border-slate-200 font-mono font-bold text-slate-900">
+                  <div className="flex justify-between pt-1 border-t border-slate-300/70 font-mono font-bold text-slate-900">
                     <span>ສຸດທິ:</span>
-                    <span className={bNet >= 0 ? 'text-teal-900' : 'text-rose-700'}>
+                    <span className={bNet >= 0 ? 'text-teal-950' : 'text-rose-800'}>
                       {formatMoney(bNet, currency)}
                     </span>
                   </div>
@@ -1790,30 +1925,30 @@ export function LedgerView({
 
       {/* Filtered Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/75 border border-emerald-200/80 rounded-xl p-4 flex items-center justify-between shadow-xs">
+        <div className="bg-gradient-to-br from-emerald-100 via-teal-50 to-green-100 border border-emerald-300 rounded-xl p-4 flex items-center justify-between shadow-sm">
           <div>
-            <div className="text-xs text-emerald-900 font-medium">ລາຍຮັບລວມ (ຕາມຕົວກອງ)</div>
-            <div className="text-xl font-semibold font-mono text-emerald-800 tabular-nums mt-1">
+            <div className="text-xs text-emerald-950 font-semibold">ລາຍຮັບລວມ (ຕາມຕົວກອງ)</div>
+            <div className="text-xl font-bold font-mono text-emerald-900 tabular-nums mt-1">
               {formatMoney(totals.income, currency)}
             </div>
           </div>
-          <ArrowUpRight className="w-5 h-5 text-emerald-600" />
+          <ArrowUpRight className="w-5 h-5 text-emerald-700" />
         </div>
-        <div className="bg-gradient-to-br from-rose-50/90 via-white to-orange-50/75 border border-rose-200/80 rounded-xl p-4 flex items-center justify-between shadow-xs">
+        <div className="bg-gradient-to-br from-rose-100 via-pink-50 to-orange-100 border border-rose-300 rounded-xl p-4 flex items-center justify-between shadow-sm">
           <div>
-            <div className="text-xs text-rose-900 font-medium">ລາຍຈ່າຍລວມ (ຕາມຕົວກອງ)</div>
-            <div className="text-xl font-semibold font-mono text-rose-800 tabular-nums mt-1">
+            <div className="text-xs text-rose-950 font-semibold">ລາຍຈ່າຍລວມ (ຕາມຕົວກອງ)</div>
+            <div className="text-xl font-bold font-mono text-rose-900 tabular-nums mt-1">
               {formatMoney(totals.expense, currency)}
             </div>
           </div>
-          <ArrowDownRight className="w-5 h-5 text-rose-600" />
+          <ArrowDownRight className="w-5 h-5 text-rose-700" />
         </div>
-        <div className="bg-gradient-to-br from-sky-50/90 via-white to-indigo-50/75 border border-sky-200/80 rounded-xl p-4 flex items-center justify-between shadow-xs">
+        <div className="bg-gradient-to-br from-sky-100 via-cyan-50 to-indigo-100 border border-sky-300 rounded-xl p-4 flex items-center justify-between shadow-sm">
           <div>
-            <div className="text-xs text-sky-900 font-medium">ຍອດຄົງເຫຼືອສຸດທິ</div>
+            <div className="text-xs text-sky-950 font-semibold">ຍອດຄົງເຫຼືອສຸດທິ</div>
             <div
-              className={`text-xl font-semibold font-mono tabular-nums mt-1 ${
-                totals.net >= 0 ? 'text-slate-900' : 'text-rose-700'
+              className={`text-xl font-bold font-mono tabular-nums mt-1 ${
+                totals.net >= 0 ? 'text-indigo-950' : 'text-rose-800'
               }`}
             >
               {formatMoney(totals.net, currency)}
@@ -1823,18 +1958,18 @@ export function LedgerView({
         </div>
       </div>
 
-      {/* Category Breakdown Blocks (Soft Pastel Gradients) */}
-      <section className="bg-gradient-to-br from-white via-slate-50/50 to-teal-50/30 border border-slate-200 rounded-xl p-4 space-y-3">
+      {/* Category Breakdown Blocks (Distinct Gradients) */}
+      <section className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <h3 className="text-xs sm:text-sm font-semibold text-slate-900">
+            <h3 className="text-xs sm:text-sm font-bold text-slate-900">
               ສະຫຼຸບຕາມໝວດໝູ່ ({typeFilter === 'income' ? 'ລາຍຮັບ' : typeFilter === 'expense' ? 'ລາຍຈ່າຍ' : 'ທັງໝົດ'})
             </h3>
             {categoryFilter !== 'all' && (
               <button
                 type="button"
                 onClick={() => setCategoryFilter('all')}
-                className="text-[11px] font-medium text-teal-700 hover:underline cursor-pointer"
+                className="text-[11px] font-semibold text-teal-700 hover:underline cursor-pointer"
               >
                 ສະແດງທຸກໝວດໝູ່
               </button>
@@ -1847,7 +1982,7 @@ export function LedgerView({
               if (typeFilter !== 'all') setNewCatType(typeFilter);
               setShowAddCategoryForm((v) => !v);
             }}
-            className={`inline-flex items-center gap-1 px-3 py-1.5 text-white text-xs font-medium rounded-lg cursor-pointer transition-colors ${
+            className={`inline-flex items-center gap-1 px-3 py-1.5 text-white text-xs font-semibold rounded-lg cursor-pointer transition-colors shadow-xs ${
               typeFilter === 'expense'
                 ? 'bg-rose-700 hover:bg-rose-800'
                 : 'bg-teal-700 hover:bg-teal-800'
@@ -1915,16 +2050,16 @@ export function LedgerView({
             return (
               <div
                 key={item.key}
-                className={`relative rounded-xl border p-3 transition-all ${
+                className={`relative rounded-xl border p-3 transition-all shadow-xs ${
                   isSelected
                     ? isIncome
-                      ? 'bg-gradient-to-br from-teal-100/90 via-emerald-50 to-sky-100/80 border-teal-500 ring-1 ring-teal-400/50 shadow-xs'
-                      : 'bg-gradient-to-br from-rose-100/90 via-pink-50 to-amber-100/80 border-rose-500 ring-1 ring-rose-400/50 shadow-xs'
+                      ? 'bg-gradient-to-br from-teal-200 via-emerald-100 to-sky-200 border-teal-600 ring-2 ring-teal-400/60 shadow-sm'
+                      : 'bg-gradient-to-br from-rose-200 via-pink-100 to-amber-200 border-rose-600 ring-2 ring-rose-400/60 shadow-sm'
                     : paired
-                    ? 'bg-gradient-to-br from-amber-50/80 via-sky-50/45 to-emerald-50/70 border-amber-300/80 hover:border-amber-400'
+                    ? 'bg-gradient-to-br from-amber-100 via-sky-50 to-emerald-100 border-amber-300 hover:border-amber-500'
                     : isIncome
-                    ? 'bg-gradient-to-br from-emerald-50/80 via-teal-50/45 to-sky-50/55 border-emerald-200/80 hover:border-emerald-400'
-                    : 'bg-gradient-to-br from-rose-50/80 via-orange-50/45 to-amber-50/55 border-rose-200/80 hover:border-rose-400'
+                    ? 'bg-gradient-to-br from-emerald-100 via-teal-50 to-sky-100 border-emerald-300 hover:border-emerald-500'
+                    : 'bg-gradient-to-br from-rose-100 via-orange-50 to-amber-100 border-rose-300 hover:border-rose-500'
                 }`}
               >
                 <button
@@ -2034,11 +2169,11 @@ export function LedgerView({
             <div className="inline-flex flex-wrap items-center gap-1">
               {(
                 [
-                  { key: 'all', label: 'ທັງໝົດ' },
                   { key: 'day', label: 'ລາຍວັນ' },
                   { key: 'month', label: 'ລາຍເດືອນ' },
                   { key: 'year', label: 'ລາຍປີ' },
                   { key: 'custom', label: 'ເລືອກວັນທີ' },
+                  { key: 'all', label: 'ທັງໝົດ' },
                 ] as const
               ).map((opt) => (
                 <button
@@ -2648,6 +2783,131 @@ export function LedgerView({
                       </Fragment>
                     );
                   })}
+                </tbody>
+              </table>
+            </DragScrollContainer>
+          )}
+        </section>
+      )}
+
+      {/* Unpaid Debts Tracking & Settlement (Rooms + Minimart) */}
+      {(allUnpaidDebts.length > 0 || visibleUnpaidDebts.length > 0) && (
+        <section className="bg-gradient-to-br from-rose-50/80 via-white to-amber-50/40 border border-rose-200 rounded-xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-rose-200/80 flex flex-wrap items-center justify-between gap-2.5">
+            <div>
+              <h3 className="text-xs sm:text-sm font-bold text-rose-950 flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-rose-600" />
+                <span>
+                  ບັນຊີຕິດໜີ້ຄ້າງຊຳລະ (ຫ້ອງພັກ &amp; ມິນິມາກ) · {visibleUnpaidDebts.length} ລາຍການ
+                </span>
+              </h3>
+              <p className="text-[11px] text-rose-800/80 mt-0.5">
+                ລວມຍອດຕິດໜີ້ໃນໜ້ານີ້:{' '}
+                <strong className="font-mono">{formatMoney(visibleDebtTotal, currency)}</strong>
+                {debtViewScope === 'period' && allUnpaidDebts.length > visibleUnpaidDebts.length && (
+                  <span className="ml-2 text-slate-600">
+                    (ຄ້າງທັງໝົດທຸກມື້: {allUnpaidDebts.length} ລາຍການ ·{' '}
+                    {formatMoney(allDebtTotal, currency)})
+                  </span>
+                )}
+              </p>
+            </div>
+            <div className="inline-flex items-center gap-1 bg-white/90 border border-rose-200 p-1 rounded-lg text-[11px]">
+              <button
+                type="button"
+                onClick={() => setDebtViewScope('period')}
+                className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer ${
+                  debtViewScope === 'period'
+                    ? 'bg-rose-600 text-white'
+                    : 'text-slate-700 hover:bg-rose-50'
+                }`}
+              >
+                ຕາມຕົວກອງ ({periodLabel})
+              </button>
+              <button
+                type="button"
+                onClick={() => setDebtViewScope('all')}
+                className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer ${
+                  debtViewScope === 'all'
+                    ? 'bg-slate-900 text-white'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                ຄ້າງທັງໝົດ ({allUnpaidDebts.length})
+              </button>
+            </div>
+          </div>
+
+          {visibleUnpaidDebts.length === 0 ? (
+            <div className="px-4 py-6 text-center text-xs text-slate-500">
+              ບໍ່ມີລາຍການຕິດໜີ້ໃນ {periodLabel} — ກົດ &quot;ຄ້າງທັງໝົດ ({allUnpaidDebts.length})&quot; ເພື່ອເບິ່ງປະຫວັດໜີ້ຄ້າງຈາກມື້ກ່ອນ
+            </div>
+          ) : (
+            <DragScrollContainer>
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="bg-rose-50/70 border-b border-rose-200/70 text-rose-950">
+                    <th className="text-left px-4 py-2.5 font-semibold">ວັນທີ</th>
+                    <th className="text-left px-4 py-2.5 font-semibold">ປະເພດ / ລາຍການ</th>
+                    <th className="text-left px-4 py-2.5 font-semibold">ລູກຄ້າ / ຜູ້ຕິດໜີ້</th>
+                    <th className="text-right px-4 py-2.5 font-semibold">ຍອດເຕັມ</th>
+                    <th className="text-right px-4 py-2.5 font-semibold">ຈ່າຍແລ້ວ</th>
+                    <th className="text-right px-4 py-2.5 font-semibold">ຍອດຕິດໜີ້</th>
+                    <th className="text-right px-4 py-2.5 font-semibold">ຈັດການ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-rose-100/80 bg-white">
+                  {visibleUnpaidDebts.map((entry) => (
+                    <tr key={entry.id} className="hover:bg-rose-50/30">
+                      <td className="px-4 py-2.5 font-mono text-slate-600 whitespace-nowrap">
+                        {entry.date}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold mr-1.5 ${
+                            entry.source === 'minimart'
+                              ? 'bg-amber-100 text-amber-900'
+                              : 'bg-sky-100 text-sky-900'
+                          }`}
+                        >
+                          {entry.source === 'minimart' ? 'ມິນິມາກ' : 'ຫ້ອງພັກ'}
+                        </span>
+                        <span className="font-semibold text-slate-900">{entry.title}</span>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <div className="font-semibold text-slate-900">{entry.customerName}</div>
+                        <div className="text-[11px] font-mono text-slate-500">
+                          {entry.phone ? `${entry.phone} · ` : ''}
+                          {entry.refLabel}
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                        {formatMoney(entry.totalAmount, currency)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
+                        {formatMoney(entry.paidAmount, currency)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono font-extrabold tabular-nums text-rose-700 whitespace-nowrap">
+                        {formatMoney(entry.balance, currency)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDebtActionError(null);
+                            setActiveDebtEntry(entry);
+                            setDebtPayAmount(entry.balance);
+                            setDebtPayMethod('cash');
+                            setDebtPayNote('');
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>ຊຳລະໜີ້</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </DragScrollContainer>
@@ -4138,6 +4398,143 @@ export function LedgerView({
                 className="px-4 py-2 text-xs font-bold bg-rose-600 text-white rounded-lg hover:bg-rose-700 cursor-pointer"
               >
                 {busy ? 'ກຳລັງລຶບ...' : 'ຢືນຢັນຍົກເລີກ / ລຶບບັນທຶກບັນຊີ'}
+              </button>
+            </div>
+          </div>
+        )}
+      </DraggableModal>
+
+      {/* Modal: Settle Debt from LedgerView (Room + Minimart) */}
+      <DraggableModal
+        open={Boolean(activeDebtEntry)}
+        onClose={() => {
+          if (!busy) setActiveDebtEntry(null);
+        }}
+        title={
+          activeDebtEntry
+            ? `ຮັບຊຳລະໜີ້ຄ້າງ · ${activeDebtEntry.customerName}`
+            : 'ຮັບຊຳລະໜີ້ຄ້າງ'
+        }
+        subtitle={activeDebtEntry ? `${activeDebtEntry.title} (${activeDebtEntry.date})` : undefined}
+        icon={<CheckCircle2 className="w-5 h-5 text-emerald-600" />}
+        maxWidthClass="max-w-md"
+        zIndexClass="z-[75]"
+      >
+        {activeDebtEntry && (
+          <div className="p-5 space-y-4 text-xs">
+            <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 flex items-center justify-between">
+              <span className="font-semibold text-rose-900">ຍອດຕິດໜີ້ຄົງເຫຼືອ:</span>
+              <span className="text-base font-mono font-extrabold text-rose-700 tabular-nums">
+                {formatMoney(activeDebtEntry.balance, currency)}
+              </span>
+            </div>
+
+            {debtActionError && (
+              <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-rose-800 font-semibold">
+                {debtActionError}
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <label className="font-bold text-slate-700">ຈຳນວນເງິນທີ່ຮັບຊຳລະ</label>
+                <button
+                  type="button"
+                  onClick={() => setDebtPayAmount(activeDebtEntry.balance)}
+                  className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
+                >
+                  ຈ່າຍຄົບ ({formatMoney(activeDebtEntry.balance, currency)})
+                </button>
+              </div>
+              <FormattedNumberInput
+                min={0}
+                allowDecimal={currency === 'USD'}
+                value={debtPayAmount}
+                onChange={setDebtPayAmount}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-sm font-bold text-slate-900"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="font-bold text-slate-700">ຊ່ອງທາງຮັບເງິນ</label>
+              <select
+                value={debtPayMethod}
+                onChange={(e) => setDebtPayMethod(e.target.value as PaymentMethod)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
+              >
+                {Object.entries(PAYMENT_METHOD_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="font-bold text-slate-700">ໝາຍເຫດ (ຖ້າມີ)</label>
+              <input
+                type="text"
+                value={debtPayNote}
+                onChange={(e) => setDebtPayNote(e.target.value)}
+                placeholder="ເຊັ່ນ: ໂອນຊຳລະຄ່າຄ້າງແລ້ວ..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setActiveDebtEntry(null)}
+                className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold cursor-pointer"
+              >
+                ຍົກເລີກ
+              </button>
+              <button
+                type="button"
+                disabled={busy || debtPayAmount <= 0}
+                onClick={async () => {
+                  setBusy(true);
+                  setDebtActionError(null);
+                  try {
+                    const safePay = Math.min(debtPayAmount, activeDebtEntry.balance);
+                    if (activeDebtEntry.source === 'booking') {
+                      await settleBookingDebtPayment({
+                        booking: activeDebtEntry.booking,
+                        paymentAmount: safePay,
+                        paymentMethod: debtPayMethod,
+                        note: debtPayNote,
+                        uid,
+                        userName,
+                        staffUids,
+                      });
+                    } else {
+                      const nextPaid = activeDebtEntry.operation.paidAmount + safePay;
+                      const isFullyPaid = nextPaid >= activeDebtEntry.operation.amount;
+                      await updateHotelOperationWithSync(
+                        activeDebtEntry.operation,
+                        {
+                          addPaymentDelta: safePay,
+                          paymentMethod: debtPayMethod,
+                          status: isFullyPaid ? 'completed' : activeDebtEntry.operation.status,
+                          notes: debtPayNote.trim()
+                            ? `${activeDebtEntry.operation.notes ? `${activeDebtEntry.operation.notes} | ` : ''}ຊຳລະ: ${debtPayNote.trim()}`
+                            : activeDebtEntry.operation.notes,
+                        },
+                        { uid, userName, staffUids }
+                      );
+                    }
+                    setActiveDebtEntry(null);
+                  } catch (err) {
+                    setDebtActionError(err instanceof Error ? err.message : 'ບໍ່ສາມາດບັນທຶກໄດ້');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{busy ? 'ກຳລັງບັນທຶກ...' : 'ຢືນຢັນຮັບຊຳລະໜີ້'}</span>
               </button>
             </div>
           </div>

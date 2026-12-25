@@ -143,9 +143,82 @@ const NAV_ITEMS: { key: NavTab; label: string; icon: typeof LayoutDashboard }[] 
   { key: 'settings', label: 'ຕັ້ງຄ່າ & ພະນັກງານ', icon: Settings },
 ];
 
+const DRAWER_MENU_THEME: Record<
+  NavTab,
+  { idle: string; active: string; iconIdle: string; iconActive: string }
+> = {
+  dashboard: {
+    idle: 'bg-emerald-50/85 border-emerald-200/70 text-emerald-950 hover:bg-emerald-100/85',
+    active: 'bg-[#15803D] border-[#166534] text-white shadow-sm',
+    iconIdle: 'text-emerald-700',
+    iconActive: 'text-white',
+  },
+  floors: {
+    idle: 'bg-blue-50/85 border-blue-200/70 text-blue-950 hover:bg-blue-100/85',
+    active: 'bg-[#1D4ED8] border-[#1E40AF] text-white shadow-sm',
+    iconIdle: 'text-blue-700',
+    iconActive: 'text-white',
+  },
+  bookings: {
+    idle: 'bg-teal-50/85 border-teal-200/70 text-teal-950 hover:bg-teal-100/85',
+    active: 'bg-[#0F766E] border-[#115E59] text-white shadow-sm',
+    iconIdle: 'text-teal-700',
+    iconActive: 'text-white',
+  },
+  dining: {
+    idle: 'bg-orange-50/85 border-orange-200/70 text-orange-950 hover:bg-orange-100/85',
+    active: 'bg-[#C2410C] border-[#9A3412] text-white shadow-sm',
+    iconIdle: 'text-orange-700',
+    iconActive: 'text-white',
+  },
+  meetings: {
+    idle: 'bg-sky-50/85 border-sky-200/70 text-sky-950 hover:bg-sky-100/85',
+    active: 'bg-[#0284C7] border-[#0369A1] text-white shadow-sm',
+    iconIdle: 'text-sky-700',
+    iconActive: 'text-white',
+  },
+  maintenance: {
+    idle: 'bg-cyan-50/85 border-cyan-200/70 text-cyan-950 hover:bg-cyan-100/85',
+    active: 'bg-[#0E7490] border-[#155E75] text-white shadow-sm',
+    iconIdle: 'text-cyan-700',
+    iconActive: 'text-white',
+  },
+  online: {
+    idle: 'bg-violet-50/85 border-violet-200/70 text-violet-950 hover:bg-violet-100/85',
+    active: 'bg-[#7E22CE] border-[#6B21A8] text-white shadow-sm',
+    iconIdle: 'text-violet-700',
+    iconActive: 'text-white',
+  },
+  ledger: {
+    idle: 'bg-amber-50/85 border-amber-200/75 text-amber-950 hover:bg-amber-100/85',
+    active: 'bg-[#D97706] border-[#B45309] text-white shadow-sm',
+    iconIdle: 'text-amber-700',
+    iconActive: 'text-white',
+  },
+  room_types: {
+    idle: 'bg-rose-50/85 border-rose-200/70 text-rose-950 hover:bg-rose-100/85',
+    active: 'bg-[#BE123C] border-[#9F1239] text-white shadow-sm',
+    iconIdle: 'text-rose-700',
+    iconActive: 'text-white',
+  },
+  analytics: {
+    idle: 'bg-indigo-50/85 border-indigo-200/70 text-indigo-950 hover:bg-indigo-100/85',
+    active: 'bg-[#3730A3] border-[#312E81] text-white shadow-sm',
+    iconIdle: 'text-indigo-700',
+    iconActive: 'text-white',
+  },
+  settings: {
+    idle: 'bg-slate-100/90 border-slate-200/80 text-slate-900 hover:bg-slate-200/80',
+    active: 'bg-[#334155] border-[#1E293B] text-white shadow-sm',
+    iconIdle: 'text-slate-700',
+    iconActive: 'text-white',
+  },
+};
+
 function operationKindToNavTab(kind: OperationKind): NavTab {
   if (kind === 'dining_breakfast') return 'dining';
   if (kind === 'maintenance') return 'maintenance';
+  if (kind === 'minimart_debt') return 'ledger';
   return 'meetings';
 }
 
@@ -191,14 +264,39 @@ function HotelAppShell() {
   const [staffSelfMember, setStaffSelfMember] = useState<StaffMember | null>(null);
   const [selfAdminRecord, setSelfAdminRecord] = useState<AdminRecord | null>(null);
 
-  // UI Navigation & Interactive Modals
-  const [viewMode, setViewMode] = useState<'public' | 'admin'>('public');
-  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  // UI Navigation & Interactive Modals (persisted so users stay on the exact page they opened)
+  const [viewMode, setViewMode] = useState<'public' | 'admin'>(() => {
+    try {
+      const saved = window.localStorage.getItem('xayxana_nav_state_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved) as { viewMode?: string };
+        if (parsed.viewMode === 'admin' || parsed.viewMode === 'public') return parsed.viewMode;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'public';
+  });
+  const [activeTab, setActiveTab] = useState<NavTab>(() => {
+    try {
+      const saved = window.localStorage.getItem('xayxana_nav_state_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved) as { activeTab?: string };
+        if (parsed.activeTab && ALL_NAV_TABS.includes(parsed.activeTab as NavTab)) {
+          return parsed.activeTab as NavTab;
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'dashboard';
+  });
   const [floorJumpId, setFloorJumpId] = useState<string | undefined>(undefined);
   const [roomJumpTarget, setRoomJumpTarget] = useState<{
     roomId?: string;
     roomNumber?: string;
     floorId?: string;
+    mode?: 'overview' | 'checkout';
     nonce: number;
   } | undefined>(undefined);
   const [operationJumpTarget, setOperationJumpTarget] = useState<{
@@ -223,15 +321,17 @@ function HotelAppShell() {
   const [dismissedWarningMilestone, setDismissedWarningMilestone] = useState<string | null>(null);
   const [showExpiredLockModal, setShowExpiredLockModal] = useState(false);
   const [showBlockedActionAlert, setShowBlockedActionAlert] = useState(false);
-  const [showLauncherHome, setShowLauncherHome] = useState<boolean>(true);
-  const [idleTimeoutSeconds, setIdleTimeoutSeconds] = useState<number>(() => {
+  const [showLauncherHome, setShowLauncherHome] = useState<boolean>(() => {
     try {
-      const saved = window.localStorage.getItem('xayxana_launcher_idle_sec');
-      const parsed = saved !== null ? Number(saved) : 120;
-      return Number.isFinite(parsed) && parsed >= 0 ? parsed : 120;
+      const saved = window.localStorage.getItem('xayxana_nav_state_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved) as { showLauncherHome?: boolean };
+        if (typeof parsed.showLauncherHome === 'boolean') return parsed.showLauncherHome;
+      }
     } catch {
-      return 120;
+      // ignore storage errors
     }
+    return true;
   });
   const [unsavedDraft, setUnsavedDraft] = useState<UnsavedDraftInfo | null>(null);
 
@@ -1010,6 +1110,9 @@ function HotelAppShell() {
       roomByNumber.set(r.roomNumber, roomBuildingMap.get(r.id) ?? DEFAULT_BUILDING_ID);
     }
     return hotelOperations.filter((op) => {
+      if (op.buildingId) {
+        return resolveRecordBuildingId(op.buildingId) === activeBuildingId;
+      }
       const loc = (op.locationOrRoom || '').trim();
       const matchedBuilding = loc ? roomByNumber.get(loc) : undefined;
       return (matchedBuilding ?? DEFAULT_BUILDING_ID) === activeBuildingId;
@@ -1132,6 +1235,7 @@ function HotelAppShell() {
   const dueOpsAndMaint = useMemo(
     () =>
       scopedOperations.filter((op) => {
+        if (op.kind === 'minimart_debt') return false;
         if (op.status !== 'pending' && op.status !== 'in_progress') return false;
         const endDate = addDaysISO(op.date, Math.max(0, (op.days ?? 1) - 1));
         return endDate <= today;
@@ -1209,7 +1313,12 @@ function HotelAppShell() {
     });
   }, [scopedRooms, pendingOnlineRoomMap, bookingsByIdMap, today]);
 
-  function openRoomFromAnywhere(roomId?: string, roomNumber?: string, floorId?: string) {
+  function openRoomFromAnywhere(
+    roomId?: string,
+    roomNumber?: string,
+    floorId?: string,
+    mode: 'overview' | 'checkout' = 'overview'
+  ) {
     setShowLauncherHome(false);
     if (!allowedTabs.includes('floors')) {
       setActiveTab('bookings');
@@ -1227,6 +1336,7 @@ function HotelAppShell() {
         roomId: matched?.id ?? roomId,
         roomNumber: matched?.roomNumber ?? roomNumber,
         floorId: resolvedFloor,
+        mode,
         nonce: Date.now(),
       });
     }
@@ -1247,11 +1357,13 @@ function HotelAppShell() {
       const targetKind: OperationKind = matchedOp?.kind ?? 'dining_breakfast';
       const targetTab = operationKindToNavTab(targetKind);
       if (allowedTabs.includes(targetTab)) {
-        setOperationJumpTarget({
-          kind: targetKind,
-          operationId: ntf.operationId || undefined,
-          nonce: Date.now(),
-        });
+        if (targetKind !== 'minimart_debt') {
+          setOperationJumpTarget({
+            kind: targetKind,
+            operationId: ntf.operationId || undefined,
+            nonce: Date.now(),
+          });
+        }
         setActiveTab(targetTab);
       }
     } else if (isMeetingNotif) {
@@ -1276,49 +1388,17 @@ function HotelAppShell() {
     }
   }
 
-  // Idle Screen-Saver Timer: return to Home Launcher automatically when workspace is idle
+  // Persist current view/tab so the app always stays on the page the user opened (no auto-bounce back)
   useEffect(() => {
-    if (
-      !user ||
-      !isAuthorized ||
-      ownerPortalMode ||
-      viewMode !== 'admin' ||
-      showLauncherHome ||
-      idleTimeoutSeconds <= 0
-    ) {
-      return;
+    try {
+      window.localStorage.setItem(
+        'xayxana_nav_state_v1',
+        JSON.stringify({ viewMode, showLauncherHome, activeTab })
+      );
+    } catch {
+      // ignore storage errors
     }
-
-    let timerId: number | null = null;
-    const resetTimer = () => {
-      if (timerId !== null) window.clearTimeout(timerId);
-      timerId = window.setTimeout(() => {
-        setMobileMenuOpen(false);
-        setShowNotifPanel(false);
-        setShowLauncherHome(true);
-      }, idleTimeoutSeconds * 1000);
-    };
-
-    const events: (keyof WindowEventMap)[] = [
-      'mousemove',
-      'mousedown',
-      'keydown',
-      'touchstart',
-      'scroll',
-      'input',
-    ];
-    for (const evt of events) {
-      window.addEventListener(evt, resetTimer, { passive: true, capture: true });
-    }
-    resetTimer();
-
-    return () => {
-      if (timerId !== null) window.clearTimeout(timerId);
-      for (const evt of events) {
-        window.removeEventListener(evt, resetTimer, true);
-      }
-    };
-  }, [user, isAuthorized, ownerPortalMode, viewMode, showLauncherHome, idleTimeoutSeconds]);
+  }, [viewMode, showLauncherHome, activeTab]);
 
   async function handleGoogleSignIn(): Promise<boolean> {
     setSigningIn(true);
@@ -1453,15 +1533,6 @@ function HotelAppShell() {
       (selfAdminRecord?.displayAsOwner !== false ? 'ເຈົ້າຂອງໂຮງແຮມ' : 'ຜູ້ບໍລິຫານ (Admin)')
     : `ພະນັກງານ${staffSelfMember?.position ? ` · ${getPositionLabel(staffSelfMember.position)}` : ''}`;
 
-  const handleChangeIdleTimeout = (seconds: number) => {
-    setIdleTimeoutSeconds(seconds);
-    try {
-      window.localStorage.setItem('xayxana_launcher_idle_sec', String(seconds));
-    } catch {
-      // ignore storage failure
-    }
-  };
-
   const handleLauncherSelectNav = (tab: NavTab) => {
     if (licenseEval.isLocked && tab !== 'settings') {
       setShowBlockedActionAlert(true);
@@ -1539,7 +1610,11 @@ function HotelAppShell() {
     const formOrDialog = (target.closest('form') || target.closest('[role="dialog"]')) as HTMLElement | null;
     if (!formOrDialog) return;
     dirtyFormElRef.current = formOrDialog;
-    setUnsavedDraft({ tab: activeTab, label: currentNavItem.label });
+    setUnsavedDraft((prev) =>
+      prev && prev.tab === activeTab && prev.label === currentNavItem.label
+        ? prev
+        : { tab: activeTab, label: currentNavItem.label }
+    );
   };
 
   const handleWorkspaceSubmitCapture = () => {
@@ -1574,8 +1649,11 @@ function HotelAppShell() {
           userPhotoUrl={user.photoURL}
           currency={currency}
           bookings={scopedBookings}
+          operations={scopedOperations}
           rooms={scopedRooms}
           onlineBookings={scopedOnlineBookings}
+          uid={user.uid}
+          staffUids={staffUids}
           storyRooms={!dataLoading ? storyRooms : []}
           pendingOnlineRoomMap={pendingOnlineRoomMap}
           bookingsByIdMap={bookingsByIdMap}
@@ -1585,8 +1663,6 @@ function HotelAppShell() {
           pendingOnlineMeetingsCount={pendingOnlineMeetingsCount}
           totalAlertBadgeCount={totalAlertBadgeCount}
           unsavedDraft={unsavedDraft}
-          idleTimeoutSeconds={idleTimeoutSeconds}
-          onChangeIdleTimeout={handleChangeIdleTimeout}
           buildings={activeBuildings}
           activeBuildingId={activeBuildingId}
           lockedBuildingId={lockedBuildingId}
@@ -1604,6 +1680,14 @@ function HotelAppShell() {
           onDismissDraft={handleDismissDraft}
           onSelectRoom={(roomId, roomNumber, floorId) =>
             openRoomFromAnywhere(roomId, roomNumber, floorId)
+          }
+          onOpenLedger={
+            allowedTabs.includes('ledger')
+              ? () => {
+                  setShowLauncherHome(false);
+                  setActiveTab('ledger');
+                }
+              : undefined
           }
           onOpenCustomerBillingHub={() => setShowCustomerBillingHub(true)}
           onOpenPublicWebsite={() => setViewMode('public')}
@@ -1626,37 +1710,26 @@ function HotelAppShell() {
             className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px]"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 w-64 max-w-[82vw] sidebar-jade-surface bg-[#EAF5F1] text-slate-900 flex flex-col h-full border-r border-teal-900/15 shadow-2xl">
-            <div className="h-16 pl-5 pr-3 flex items-center justify-between gap-2 border-b border-teal-900/10 bg-[#F7FCFA]">
+          <aside className="relative z-10 w-64 max-w-[82vw] bg-gradient-to-b from-[#F6FAF9] via-[#EFF5F3] to-[#EAEFF2] text-slate-900 flex flex-col h-full border-r border-teal-900/10 shadow-2xl">
+            <div className="h-16 pl-5 pr-3 flex items-center justify-between gap-2 border-b border-teal-900/10 bg-white/75 backdrop-blur-sm">
               <div className="min-w-0 flex-1 pr-2">{renderBrandButton(true)}</div>
               <button
                 type="button"
                 data-license-allow="true"
                 onClick={() => setMobileMenuOpen(false)}
-                className="inline-flex items-center gap-0.5 px-2 py-1.5 rounded-lg bg-white text-slate-700 hover:text-[#0B4D45] border border-slate-200 shadow-2xs cursor-pointer shrink-0"
+                className="inline-flex items-center gap-0.5 p-1.5 rounded-lg bg-transparent text-slate-500 hover:text-slate-900 hover:bg-slate-200/60 transition-colors cursor-pointer shrink-0"
                 title="ຊ້ອນເມນູ"
                 aria-label="ປິດເມນູ"
               >
-                <ChevronLeft className="w-3.5 h-3.5 -mr-0.5" />
+                <ChevronLeft className="w-4 h-4 -mr-0.5" />
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <nav className="flex-1 px-3 py-4 space-y-1.5 overflow-y-auto no-scrollbar">
-              <button
-                type="button"
-                data-license-allow="true"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setShowLauncherHome(true);
-                }}
-                className="w-full flex items-center gap-3 px-3 py-2.5 text-xs rounded-xl border border-amber-300/80 bg-amber-50 hover:bg-amber-100 text-amber-950 font-bold shadow-2xs transition-all whitespace-nowrap cursor-pointer mb-2"
-              >
-                <Home className="w-4 h-4 text-amber-700 shrink-0" />
-                <span className="truncate">ກັບຄືນໜ້າຫຼັກ (ບັອກເມນູ)</span>
-              </button>
+            <nav className="flex-1 px-3 py-3.5 space-y-1.5 overflow-y-auto no-scrollbar">
               {visibleNavItems.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.key;
+                const theme = DRAWER_MENU_THEME[item.key];
                 const badgeCount =
                   item.key === 'bookings'
                     ? pendingOnlineCount
@@ -1681,27 +1754,25 @@ function HotelAppShell() {
                       }
                     }}
                     className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-xs rounded-xl border transition-all whitespace-nowrap cursor-pointer ${
-                      active
-                        ? 'sidebar-nav-active bg-white border-teal-500/45 text-[#083B35] font-bold shadow-[0_4px_14px_-6px_rgba(11,77,69,0.22),inset_0_1px_0_rgba(255,255,255,0.95)]'
-                        : 'border-transparent text-slate-700 font-medium hover:bg-white hover:border-teal-900/10 hover:text-[#083B35] hover:shadow-2xs'
+                      active ? `${theme.active} font-bold` : `${theme.idle} font-semibold`
                     }`}
                   >
                     <span className="flex items-center gap-3 min-w-0">
                       <Icon
                         className={`w-4 h-4 shrink-0 ${
-                          active
-                            ? item.key === 'online'
-                              ? 'text-fuchsia-700'
-                              : 'text-[#0D6B60]'
-                            : 'text-teal-800/65'
+                          active ? theme.iconActive : theme.iconIdle
                         }`}
                       />
                       <span className="truncate">{item.label}</span>
                     </span>
                     {badgeCount > 0 && (
                       <span
-                        className={`px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-full text-white shadow-xs ${
-                          item.key === 'meetings' ? 'bg-indigo-600' : 'bg-rose-600'
+                        className={`px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-full shadow-xs ${
+                          active
+                            ? 'bg-white/25 text-white'
+                            : item.key === 'meetings'
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-rose-600 text-white'
                         }`}
                       >
                         {badgeCount}
@@ -1711,7 +1782,7 @@ function HotelAppShell() {
                 );
               })}
             </nav>
-            <div className="p-4 border-t border-teal-900/10 bg-[#F1F8F5] space-y-2">
+            <div className="p-4 border-t border-teal-900/10 bg-white/65 space-y-2">
               <div className="flex items-center gap-2.5 mb-2">
                 {user.photoURL ? (
                   <img
@@ -1779,24 +1850,8 @@ function HotelAppShell() {
             <button
               type="button"
               data-license-allow="true"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                setShowNotifPanel(false);
-                setShowLauncherHome(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs font-bold transition-colors cursor-pointer shrink-0 shadow-2xs"
-              title="ກັບໄປໜ້າຫຼັກ (ບັອກເມນູ)"
-              aria-label="ກັບໄປໜ້າຫຼັກ"
-            >
-              <Home className="w-4 h-4 text-amber-700" />
-              <span>ໜ້າຫຼັກ</span>
-            </button>
-
-            <button
-              type="button"
-              data-license-allow="true"
               onClick={() => setMobileMenuOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-teal-300/80 bg-teal-50/90 text-[#0B4D45] hover:bg-teal-100 transition-colors cursor-pointer shrink-0 shadow-2xs"
+              className="inline-flex items-center gap-0.5 p-1.5 rounded-lg bg-transparent text-[#0B4D45] hover:bg-teal-900/5 transition-colors cursor-pointer shrink-0"
               title="ເປີດແຖບເມນູ"
               aria-label="ເປີດເມນູ"
             >
@@ -1850,7 +1905,23 @@ function HotelAppShell() {
               )
             )}
 
-            {/* Unified Customer Billing Hub Button (Minimart POS + Screen 2 + Screen 3) */}
+            {/* ໜ້າຫຼັກ & Unified Customer Billing Hub Button */}
+            <button
+              type="button"
+              data-license-allow="true"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setShowNotifPanel(false);
+                setShowLauncherHome(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs font-bold transition-colors cursor-pointer shrink-0 shadow-2xs"
+              title="ກັບໄປໜ້າຫຼັກ (ບັອກເມນູ)"
+              aria-label="ກັບໄປໜ້າຫຼັກ"
+            >
+              <Home className="w-4 h-4 text-amber-700" />
+              <span>ໜ້າຫຼັກ</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setShowCustomerBillingHub(true)}
@@ -2023,11 +2094,13 @@ function HotelAppShell() {
                               setShowNotifPanel(false);
                               const targetTab = operationKindToNavTab(op.kind);
                               if (allowedTabs.includes(targetTab)) {
-                                setOperationJumpTarget({
-                                  kind: op.kind,
-                                  operationId: op.id,
-                                  nonce: Date.now(),
-                                });
+                                if (op.kind !== 'minimart_debt') {
+                                  setOperationJumpTarget({
+                                    kind: op.kind,
+                                    operationId: op.id,
+                                    nonce: Date.now(),
+                                  });
+                                }
                                 setActiveTab(targetTab);
                               }
                             }}
@@ -2063,11 +2136,13 @@ function HotelAppShell() {
                               setShowNotifPanel(false);
                               const targetTab = operationKindToNavTab(op.kind);
                               if (allowedTabs.includes(targetTab)) {
-                                setOperationJumpTarget({
-                                  kind: op.kind,
-                                  operationId: op.id,
-                                  nonce: Date.now(),
-                                });
+                                if (op.kind !== 'minimart_debt') {
+                                  setOperationJumpTarget({
+                                    kind: op.kind,
+                                    operationId: op.id,
+                                    nonce: Date.now(),
+                                  });
+                                }
                                 setActiveTab(targetTab);
                               }
                             }}
@@ -2472,6 +2547,8 @@ function HotelAppShell() {
               {activeTab === 'ledger' && (
                 <LedgerView
                   transactions={scopedTransactions}
+                  bookings={scopedBookings}
+                  operations={scopedOperations}
                   floors={scopedFloors}
                   customCategories={customCategories}
                   currency={currency}
@@ -2671,8 +2748,29 @@ function HotelAppShell() {
         userName={userName}
         staffUids={staffUids}
         activeBuildingId={activeBuildingId}
+        onGoToRooms={(bk) => {
+          setShowLauncherHome(false);
+          if (bk && allowedTabs.includes('floors')) {
+            openRoomFromAnywhere(bk.roomId, bk.roomNumber, bk.floorId, 'checkout');
+          } else if (allowedTabs.includes('floors')) {
+            setActiveTab('floors');
+          } else if (allowedTabs.includes('bookings')) {
+            setActiveTab('bookings');
+          }
+        }}
         onGoToBookings={() => {
-          if (allowedTabs.includes('bookings')) setActiveTab('bookings');
+          setShowLauncherHome(false);
+          if (allowedTabs.includes('floors')) {
+            setActiveTab('floors');
+          } else if (allowedTabs.includes('bookings')) {
+            setActiveTab('bookings');
+          }
+        }}
+        onGoToHomeLauncher={() => {
+          setShowCustomerBillingHub(false);
+          setMobileMenuOpen(false);
+          setShowNotifPanel(false);
+          setShowLauncherHome(true);
         }}
       />
       <OfflineIndicator />

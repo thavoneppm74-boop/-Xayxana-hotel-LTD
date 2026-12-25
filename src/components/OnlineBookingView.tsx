@@ -1066,36 +1066,42 @@ export function OnlineBookingView({
 
       {/* Full-Width Room Selection Grid */}
       <div className="space-y-4">
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-medium text-slate-500">
-            ສະຫຼຸບແຕ່ລະຊັ້ນ &amp; ອາຄານ: <span className="font-mono font-semibold text-slate-700">ຊັ້ນ · ອາຄານ (ຫ້ອງທັງໝົດ / ເຕັມແລ້ວ)</span>
+        <div className="space-y-2">
+          <div className="text-xs font-semibold text-slate-700">
+            ສະຫຼຸບແຕ່ລະຊັ້ນ &amp; ອາຄານ: <span className="font-mono font-bold text-slate-900">ຊັ້ນ · ອາຄານ (ຫ້ອງທັງໝົດ / ເຕັມແລ້ວ)</span>
           </div>
           <DragScrollContainer className="flex items-center gap-2 pb-1">
             <button
               type="button"
               onClick={() => setSelectedFloorKey('all')}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-xl border transition-all whitespace-nowrap font-mono tabular-nums cursor-pointer ${
+              className={`px-3.5 py-2 text-xs font-semibold rounded-xl border transition-all whitespace-nowrap font-mono tabular-nums cursor-pointer shadow-xs ${
                 selectedFloorKey === 'all'
-                  ? 'bg-gradient-to-r from-teal-100 via-emerald-50 to-sky-100 border-teal-500 text-teal-950 shadow-xs'
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  ? 'bg-gradient-to-r from-teal-200 via-emerald-100 to-sky-200 border-teal-600 text-teal-950 shadow-sm'
+                  : 'bg-gradient-to-r from-slate-100 to-teal-50 border-slate-300 text-slate-800 hover:border-teal-400'
               }`}
             >
               ທັງໝົດ ({publicRooms.length})
             </button>
-            {floorGroups.map((group) => {
+            {floorGroups.map((group, idx) => {
               const filled = group.rooms.filter((r) => r.status !== 'available').length;
               const isFull = group.rooms.length > 0 && filled === group.rooms.length;
+              const idleGradient = [
+                'from-sky-100 to-indigo-100 border-sky-300 text-sky-950 hover:border-sky-500',
+                'from-emerald-100 to-teal-100 border-emerald-300 text-emerald-950 hover:border-emerald-500',
+                'from-violet-100 to-fuchsia-100 border-violet-300 text-violet-950 hover:border-violet-500',
+                'from-cyan-100 to-blue-100 border-cyan-300 text-cyan-950 hover:border-cyan-500',
+              ][idx % 4];
               return (
                 <button
                   key={group.key}
                   type="button"
                   onClick={() => setSelectedFloorKey(group.key)}
-                  className={`px-3 py-2 text-xs font-semibold rounded-xl border transition-all whitespace-nowrap font-mono tabular-nums cursor-pointer ${
+                  className={`px-3 py-2 text-xs font-semibold rounded-xl border bg-gradient-to-r transition-all whitespace-nowrap font-mono tabular-nums cursor-pointer shadow-xs ${
                     selectedFloorKey === group.key
-                      ? 'bg-gradient-to-r from-teal-100 via-emerald-50 to-sky-100 border-teal-500 text-teal-950 shadow-xs'
+                      ? 'from-teal-200 via-emerald-100 to-sky-200 border-teal-600 text-teal-950 ring-1 ring-teal-400/50 shadow-sm'
                       : isFull
-                      ? 'bg-amber-50/70 border-amber-300 text-amber-950 hover:bg-amber-100/70'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                      ? 'from-amber-100 via-orange-100 to-rose-100 border-amber-400 text-amber-950 hover:border-amber-600'
+                      : idleGradient
                   }`}
                 >
                   ຊັ້ນ {group.floorNumber} · {group.buildingName} ({group.rooms.length}/{filled})

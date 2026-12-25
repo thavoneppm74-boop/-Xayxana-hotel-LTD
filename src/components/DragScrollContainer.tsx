@@ -82,7 +82,7 @@ export function DragScrollContainer({ children, className = '' }: DragScrollCont
       onMouseDown={(e) => {
         if (e.button !== 0) return;
         const target = e.target as HTMLElement | null;
-        if (target && target.closest('input, textarea, select, option')) {
+        if (target && target.closest('input, textarea, select, option, button, a, [contenteditable="true"]')) {
           return;
         }
         const el = containerRef.current;

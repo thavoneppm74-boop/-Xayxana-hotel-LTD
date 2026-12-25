@@ -31,7 +31,7 @@ interface AnalyticsViewProps {
   currency: CurrencyCode;
 }
 
-type PeriodMode = 'daily' | 'monthly' | 'yearly';
+type PeriodMode = 'day' | 'month' | 'year' | 'custom' | 'all';
 
 const INCOME_COLORS = ['#0F766E', '#0D9488', '#14B8A6', '#0284C7', '#6366F1', '#D97706', '#059669'];
 const EXPENSE_COLORS = ['#BE123C', '#E11D48', '#F43F5E', '#D97706', '#64748B', '#7C3AED', '#0F766E'];
@@ -60,9 +60,12 @@ function formatCompactAxis(val: number): string {
 
 export function AnalyticsView({ transactions, floors, currency }: AnalyticsViewProps) {
   const today = getTodayISO();
-  const [periodMode, setPeriodMode] = useState<PeriodMode>('daily');
+  const [periodMode, setPeriodMode] = useState<PeriodMode>('day');
+  const [selectedDay, setSelectedDay] = useState(today); // YYYY-MM-DD
   const [selectedMonth, setSelectedMonth] = useState(today.slice(0, 7)); // YYYY-MM
   const [selectedYear, setSelectedYear] = useState(today.slice(0, 4)); // YYYY
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
 
   const availableYears = useMemo(() => {
     const years = new Set<string>([today.slice(0, 4)]);
@@ -74,14 +77,24 @@ export function AnalyticsView({ transactions, floors, currency }: AnalyticsViewP
 
   // Filter transactions belonging to the selected scope
   const scopedTransactions = useMemo(() => {
-    if (periodMode === 'daily') {
+    if (periodMode === 'day') {
+      return transactions.filter((tx) => tx.date === selectedDay);
+    }
+    if (periodMode === 'month') {
       return transactions.filter((tx) => tx.date.startsWith(selectedMonth));
     }
-    if (periodMode === 'monthly') {
+    if (periodMode === 'year') {
       return transactions.filter((tx) => tx.date.startsWith(selectedYear));
     }
+    if (periodMode === 'custom') {
+      return transactions.filter((tx) => {
+        if (dateFrom && tx.date < dateFrom) return false;
+        if (dateTo && tx.date > dateTo) return false;
+        return true;
+      });
+    }
     return transactions;
-  }, [transactions, periodMode, selectedMonth, selectedYear]);
+  }, [transactions, periodMode, selectedDay, selectedMonth, selectedYear, dateFrom, dateTo]);
 
   const summary = useMemo(() => {
     let income = 0;
@@ -95,16 +108,17 @@ export function AnalyticsView({ transactions, floors, currency }: AnalyticsViewP
     return { income, expense, net, margin, count: scopedTransactions.length };
   }, [scopedTransactions]);
 
-  // Period Series Data (Daily days in month | 12 Months in year | Multi-year)
+  // Period Series Data (Daily days in month | 12 Months in year | Custom active dates | Multi-year)
   const periodSeries = useMemo(() => {
-    if (periodMode === 'daily') {
-      const [yStr, mStr] = selectedMonth.split('-');
+    if (periodMode === 'day' || periodMode === 'month') {
+      const targetMonth = periodMode === 'day' ? selectedDay.slice(0, 7) : selectedMonth;
+      const [yStr, mStr] = targetMonth.split('-');
       const y = Number(yStr) || 2026;
       const m = Number(mStr) || 1;
       const daysInMonth = new Date(y, m, 0).getDate();
       const rows = Array.from({ length: daysInMonth }, (_, idx) => {
         const dayStr = String(idx + 1).padStart(2, '0');
-        const key = `${selectedMonth}-${dayStr}`;
+        const key = `${targetMonth}-${dayStr}`;
         return {
           key,
           label: dayStr,
@@ -116,7 +130,11 @@ export function AnalyticsView({ transactions, floors, currency }: AnalyticsViewP
         };
       });
       const map = new Map(rows.map((r) => [r.key, r]));
-      for (const tx of scopedTransactions) {
+      const sourceList =
+        periodMode === 'day'
+          ? transactions.filter((tx) => tx.date.startsWith(targetMonth))
+          : scopedTransactions;
+      for (const tx of sourceList) {
         const row = map.get(tx.date);
         if (row) {
           if (tx.type === 'income') row.income += tx.amount;
@@ -128,7 +146,7 @@ export function AnalyticsView({ transactions, floors, currency }: AnalyticsViewP
       return rows;
     }
 
-    if (periodMode === 'monthly') {
+    if (periodMode === 'year') {
       const rows = LAO_MONTHS.map((mName, idx) => {
         const mNum = String(idx + 1).padStart(2, '0');
         const key = `${selectedYear}-${mNum}`;
@@ -155,7 +173,35 @@ export function AnalyticsView({ transactions, floors, currency }: AnalyticsViewP
       return rows;
     }
 
-    // Yearly mode
+    if (periodMode === 'custom') {
+      const dateMap = new Map<
+        string,
+        { key: string; label: string; fullLabel: string; income: number; expense: number; net: number; count: number }
+      >();
+      for (const tx of scopedTransactions) {
+        const key = tx.date || 'unknown';
+        let row = dateMap.get(key);
+        if (!row) {
+          row = {
+            key,
+            label: key.slice(5),
+            fullLabel: key,
+            income: 0,
+            expense: 0,
+            net: 0,
+            count: 0,
+          };
+          dateMap.set(key, row);
+        }
+        if (tx.type === 'income') row.income += tx.amount;
+        else row.expense += tx.amount;
+        row.net = row.income - row.expense;
+        row.count += 1;
+      }
+      return Array.from(dateMap.values()).sort((a, b) => a.key.localeCompare(b.key));
+    }
+
+    // All-time multi-year mode
     const yearMap = new Map<
       string,
       { key: string; label: string; fullLabel: string; income: number; expense: number; net: number; count: number }
@@ -182,17 +228,18 @@ export function AnalyticsView({ transactions, floors, currency }: AnalyticsViewP
       }
     }
     return Array.from(yearMap.values()).sort((a, b) => a.key.localeCompare(b.key));
-  }, [periodMode, selectedMonth, selectedYear, scopedTransactions, availableYears]);
+  }, [periodMode, selectedDay, selectedMonth, selectedYear, transactions, scopedTransactions, availableYears]);
 
   // Latest-first series for the summary breakdown table
   const tableSeries = useMemo(() => {
-    if (periodMode === 'daily' && selectedMonth === today.slice(0, 7)) {
+    const activeMonth = periodMode === 'day' ? selectedDay.slice(0, 7) : selectedMonth;
+    if ((periodMode === 'day' || periodMode === 'month') && activeMonth === today.slice(0, 7)) {
       const upToTodayOrActive = periodSeries.filter((r) => r.key <= today || r.count > 0).reverse();
       const futureEmpty = periodSeries.filter((r) => r.key > today && r.count === 0).reverse();
       return [...upToTodayOrActive, ...futureEmpty];
     }
     return [...periodSeries].reverse();
-  }, [periodSeries, periodMode, selectedMonth, today]);
+  }, [periodSeries, periodMode, selectedDay, selectedMonth, today]);
 
   // Category Breakdown (Income & Expense)
   const { incomeBreakdown, expenseBreakdown } = useMemo(() => {
@@ -256,7 +303,17 @@ export function AnalyticsView({ transactions, floors, currency }: AnalyticsViewP
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `xayxana-hotel-ltd-summary-${periodMode}-${periodMode === 'daily' ? selectedMonth : selectedYear}.csv`;
+    const suffix =
+      periodMode === 'day'
+        ? selectedDay
+        : periodMode === 'month'
+        ? selectedMonth
+        : periodMode === 'year'
+        ? selectedYear
+        : periodMode === 'custom'
+        ? `${dateFrom || 'start'}_${dateTo || 'end'}`
+        : 'all';
+    a.download = `xayxana-hotel-ltd-summary-${periodMode}-${suffix}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -266,30 +323,32 @@ export function AnalyticsView({ transactions, floors, currency }: AnalyticsViewP
       {/* Header & Period Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-semibold text-slate-900">
+          <h2 className="text-xl font-bold text-slate-900">
             ສະຫຼຸບບັນຊີ ແລະ ກຣາຟວິເຄາະຂໍ້ມູນ
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            ວິເຄາະລາຍຮັບ, ລາຍຈ່າຍ ແລະ ກຳໄລສຸດທິ ແຍກຕາມລາຍວັນ, ລາຍເດືອນ ແລະ ລາຍປີ
+            ວິເຄາະລາຍຮັບ, ລາຍຈ່າຍ ແລະ ກຳໄລສຸດທິ ແຍກຕາມລາຍວັນ, ລາຍເດືອນ, ລາຍປີ, ຊ່ວງວັນທີ ແລະ ທັງໝົດ
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex items-center p-1 bg-slate-200/70 rounded-lg">
+          <div className="inline-flex flex-wrap items-center p-1 bg-slate-200/70 rounded-lg gap-0.5">
             {(
               [
-                { key: 'daily', label: 'ລາຍວັນ' },
-                { key: 'monthly', label: 'ລາຍເດືອນ' },
-                { key: 'yearly', label: 'ລາຍປີ' },
+                { key: 'day', label: 'ລາຍວັນ' },
+                { key: 'month', label: 'ລາຍເດືອນ' },
+                { key: 'year', label: 'ລາຍປີ' },
+                { key: 'custom', label: 'ເລືອກຊ່ວງວັນທີ' },
+                { key: 'all', label: 'ທັງໝົດ' },
               ] as const
             ).map((mode) => (
               <button
                 key={mode.key}
                 type="button"
                 onClick={() => setPeriodMode(mode.key)}
-                className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                   periodMode === mode.key
-                    ? 'bg-white text-slate-900 shadow-sm'
+                    ? 'bg-white text-slate-900 shadow-sm font-semibold'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -298,7 +357,27 @@ export function AnalyticsView({ transactions, floors, currency }: AnalyticsViewP
             ))}
           </div>
 
-          {periodMode === 'daily' && (
+          {periodMode === 'day' && (
+            <div className="flex items-center gap-1.5">
+              <input
+                type="date"
+                value={selectedDay}
+                onChange={(e) => setSelectedDay(e.target.value)}
+                className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-mono text-slate-800"
+              />
+              {selectedDay !== today && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDay(today)}
+                  className="px-2.5 py-1.5 text-xs font-medium bg-teal-50 text-teal-800 border border-teal-200 rounded-lg hover:bg-teal-100 cursor-pointer"
+                >
+                  ມື້ນີ້
+                </button>
+              )}
+            </div>
+          )}
+
+          {periodMode === 'month' && (
             <input
               type="month"
               value={selectedMonth}
@@ -307,7 +386,7 @@ export function AnalyticsView({ transactions, floors, currency }: AnalyticsViewP
             />
           )}
 
-          {periodMode === 'monthly' && (
+          {periodMode === 'year' && (
             <select
               value={selectedYear}
               onChange={(e) => setSelectedYear(e.target.value)}
@@ -319,6 +398,24 @@ export function AnalyticsView({ transactions, floors, currency }: AnalyticsViewP
                 </option>
               ))}
             </select>
+          )}
+
+          {periodMode === 'custom' && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-mono text-slate-800"
+              />
+              <span className="text-xs text-slate-500">ຫາ</span>
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-mono text-slate-800"
+              />
+            </div>
           )}
 
           <button
@@ -334,31 +431,31 @@ export function AnalyticsView({ transactions, floors, currency }: AnalyticsViewP
 
       {/* Period Summary KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/75 border border-emerald-200/80 rounded-xl p-5 shadow-xs">
-          <div className="text-xs font-medium text-emerald-900 mb-2">ລາຍຮັບລວມໃນໄລຍະ</div>
-          <div className="text-xl font-semibold font-mono text-emerald-800 tabular-nums">
+        <div className="bg-gradient-to-br from-emerald-100 via-teal-50 to-green-100 border border-emerald-300 rounded-xl p-5 shadow-sm">
+          <div className="text-xs font-semibold text-emerald-950 mb-2">ລາຍຮັບລວມໃນໄລຍະ</div>
+          <div className="text-xl font-bold font-mono text-emerald-900 tabular-nums">
             {formatMoney(summary.income, currency)}
           </div>
         </div>
-        <div className="bg-gradient-to-br from-rose-50/90 via-white to-orange-50/75 border border-rose-200/80 rounded-xl p-5 shadow-xs">
-          <div className="text-xs font-medium text-rose-900 mb-2">ລາຍຈ່າຍລວມໃນໄລຍະ</div>
-          <div className="text-xl font-semibold font-mono text-rose-800 tabular-nums">
+        <div className="bg-gradient-to-br from-rose-100 via-pink-50 to-orange-100 border border-rose-300 rounded-xl p-5 shadow-sm">
+          <div className="text-xs font-semibold text-rose-950 mb-2">ລາຍຈ່າຍລວມໃນໄລຍະ</div>
+          <div className="text-xl font-bold font-mono text-rose-900 tabular-nums">
             {formatMoney(summary.expense, currency)}
           </div>
         </div>
-        <div className="bg-gradient-to-br from-sky-50/90 via-white to-indigo-50/75 border border-sky-200/80 rounded-xl p-5 shadow-xs">
-          <div className="text-xs font-medium text-sky-900 mb-2">ກຳໄລສຸດທິ</div>
+        <div className="bg-gradient-to-br from-sky-100 via-cyan-50 to-indigo-100 border border-sky-300 rounded-xl p-5 shadow-sm">
+          <div className="text-xs font-semibold text-sky-950 mb-2">ກຳໄລສຸດທິ</div>
           <div
-            className={`text-xl font-semibold font-mono tabular-nums ${
-              summary.net >= 0 ? 'text-slate-900' : 'text-rose-700'
+            className={`text-xl font-bold font-mono tabular-nums ${
+              summary.net >= 0 ? 'text-indigo-950' : 'text-rose-800'
             }`}
           >
             {formatMoney(summary.net, currency)}
           </div>
         </div>
-        <div className="bg-gradient-to-br from-violet-50/90 via-white to-fuchsia-50/70 border border-violet-200/80 rounded-xl p-5 shadow-xs">
-          <div className="text-xs font-medium text-violet-900 mb-2">ອັດຕາກຳໄລ (Profit Margin)</div>
-          <div className="text-xl font-semibold font-mono text-slate-900 tabular-nums">
+        <div className="bg-gradient-to-br from-violet-100 via-fuchsia-50 to-purple-100 border border-violet-300 rounded-xl p-5 shadow-sm">
+          <div className="text-xs font-semibold text-violet-950 mb-2">ອັດຕາກຳໄລ (Profit Margin)</div>
+          <div className="text-xl font-bold font-mono text-violet-950 tabular-nums">
             {summary.margin}% · {summary.count} ລາຍການ
           </div>
         </div>
@@ -370,11 +467,15 @@ export function AnalyticsView({ transactions, floors, currency }: AnalyticsViewP
           <div className="flex items-center gap-2">
             <TrendingUp className="w-4 h-4 text-teal-700" />
             <h3 className="text-sm font-semibold text-slate-900">
-              {periodMode === 'daily'
+              {periodMode === 'day'
+                ? `ກຣາຟສະຫຼຸບລາຍວັນ (ສະຫຼຸບວັນທີ ${selectedDay} · ແນວໂນ້ມເດືອນ ${selectedDay.slice(0, 7)})`
+                : periodMode === 'month'
                 ? `ກຣາຟສະຫຼຸບລາຍວັນ (ເດືອນ ${selectedMonth})`
-                : periodMode === 'monthly'
+                : periodMode === 'year'
                 ? `ກຣາຟສະຫຼຸບ 12 ເດືອນ (ປີ ${selectedYear})`
-                : 'ກຣາຟສະຫຼຸບປຽບທຽບລາຍປີ'}
+                : periodMode === 'custom'
+                ? `ກຣາຟສະຫຼຸບຕາມຊ່ວງວັນທີ (${dateFrom || '...'} ຫາ ${dateTo || '...'})`
+                : 'ກຣາຟສະຫຼຸບປຽບທຽບລາຍປີ (ທັງໝົດ)'}
             </h3>
           </div>
         </div>
@@ -584,7 +685,17 @@ export function AnalyticsView({ transactions, floors, currency }: AnalyticsViewP
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-slate-900">
-            ຕາຕະລາງສະຫຼຸບຕົວເລກ ({periodMode === 'daily' ? 'ລາຍວັນ' : periodMode === 'monthly' ? 'ລາຍເດືອນ' : 'ລາຍປີ'})
+            ຕາຕະລາງສະຫຼຸບຕົວເລກ (
+            {periodMode === 'day'
+              ? `ລາຍວັນ: ${selectedDay}`
+              : periodMode === 'month'
+              ? `ລາຍເດືອນ: ${selectedMonth}`
+              : periodMode === 'year'
+              ? `ລາຍປີ: ${selectedYear}`
+              : periodMode === 'custom'
+              ? 'ຕາມຊ່ວງວັນທີ'
+              : 'ທັງໝົດ'}
+            )
           </h3>
           <span className="text-xs text-slate-500 tabular-nums">
             ສະແດງສະເພາະຊ່ວງເວລາທີ່ເລືອກ

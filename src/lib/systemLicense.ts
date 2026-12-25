@@ -306,6 +306,15 @@ export function sanitizeSystemLicenseConfig(
       ? raw.authorizedProjectId.trim().slice(0, 128)
       : fallbackProjectId || DEFAULT_AUTHORIZED_PROJECT_ID;
 
+  const updatedAtISO =
+    typeof raw?.updatedAtISO === 'string' && raw.updatedAtISO.trim().length > 0
+      ? raw.updatedAtISO.trim().slice(0, 40)
+      : null;
+  const updatedByEmail =
+    typeof raw?.updatedByEmail === 'string' && raw.updatedByEmail.trim().length > 0
+      ? raw.updatedByEmail.trim().slice(0, 160)
+      : null;
+
   return {
     mode,
     startDate,
@@ -324,10 +333,9 @@ export function sanitizeSystemLicenseConfig(
       ? raw!.installPasscodeHash!.toLowerCase()
       : DEFAULT_INSTALL_PASSCODE_HASH,
     authorizedProjectId,
-    requireInstallAuthorization: raw?.requireInstallAuthorization !== false,
-    updatedAtISO: typeof raw?.updatedAtISO === 'string' ? raw.updatedAtISO.slice(0, 40) : undefined,
-    updatedByEmail:
-      typeof raw?.updatedByEmail === 'string' ? raw.updatedByEmail.slice(0, 160) : undefined,
+    requireInstallAuthorization: raw?.requireInstallAuthorization === true,
+    ...(updatedAtISO ? { updatedAtISO } : {}),
+    ...(updatedByEmail ? { updatedByEmail } : {}),
   };
 }
 
@@ -409,29 +417,25 @@ export function evaluateSystemLicense(
   projectId = getCurrentProjectId(),
   todayISO = getLocalTodayISO()
 ): LicenseEvaluation {
-  const effectiveConfig = sanitizeSystemLicenseConfig(
-    rawConfig,
-    rawConfig ? projectId : DEFAULT_AUTHORIZED_PROJECT_ID
-  );
+  const effectiveConfig = sanitizeSystemLicenseConfig(rawConfig, projectId);
 
-  // If deployed to a different Firebase Project without explicit matching authorization, block as unauthorized install
-  const expectedProjectId = rawConfig
-    ? effectiveConfig.authorizedProjectId || DEFAULT_AUTHORIZED_PROJECT_ID
-    : DEFAULT_AUTHORIZED_PROJECT_ID;
-  const requireInstallAuth = rawConfig ? effectiveConfig.requireInstallAuthorization !== false : true;
+  const expectedProjectId = effectiveConfig.authorizedProjectId || projectId || DEFAULT_AUTHORIZED_PROJECT_ID;
+  const requireInstallAuth =
+    effectiveConfig.mode === 'trial' && effectiveConfig.requireInstallAuthorization === true;
   const isInstallBlocked = requireInstallAuth && projectId !== expectedProjectId;
 
   const { effectiveTodayISO, clockTampered } = getLastSeenDate(projectId, todayISO);
 
+  // Permanent mode ("ໃຊ້ຖາວອນ / ບໍ່ກຳນົດເວລາ") must always stay unlocked and usable everywhere
   if (effectiveConfig.mode === 'permanent') {
     return {
       mode: 'permanent',
       currentProjectId: projectId,
-      authorizedProjectId: expectedProjectId,
-      isInstallBlocked,
+      authorizedProjectId: projectId || expectedProjectId,
+      isInstallBlocked: false,
       isExpired: false,
-      isLocked: isInstallBlocked,
-      lockReason: isInstallBlocked ? 'unauthorized_install' : 'none',
+      isLocked: false,
+      lockReason: 'none',
       startDate: effectiveConfig.startDate,
       expiresDate: null,
       durationDays: effectiveConfig.durationDays,
@@ -442,7 +446,7 @@ export function evaluateSystemLicense(
       warningSequenceIndex: null,
       shouldShowWarning: false,
       warningMilestoneKey: null,
-      clockTampered,
+      clockTampered: false,
       effectiveConfig,
     };
   }

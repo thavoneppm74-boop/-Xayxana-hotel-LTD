@@ -110,7 +110,13 @@ interface FloorsRoomsViewProps {
   staffUids: string[];
   initialFloorId?: string;
   activeBuildingId?: string;
-  roomJumpTarget?: { roomId?: string; roomNumber?: string; floorId?: string; nonce: number };
+  roomJumpTarget?: {
+    roomId?: string;
+    roomNumber?: string;
+    floorId?: string;
+    mode?: 'overview' | 'checkout';
+    nonce: number;
+  };
   onConsumeRoomJumpTarget?: () => void;
 }
 
@@ -1081,6 +1087,18 @@ export function FloorsRoomsView({
     if (target) {
       setSelectedFloorId(target.floorId || roomJumpTarget.floorId || 'all');
       openRoomDetail(target);
+      if (roomJumpTarget.mode === 'checkout') {
+        const targetBooking =
+          (target.currentBookingId
+            ? bookings.find((b) => b.id === target.currentBookingId)
+            : undefined) ??
+          bookings.find(
+            (b) => b.roomId === target.id && b.status === 'checked_in'
+          );
+        if (targetBooking) {
+          initCheckoutModal(targetBooking);
+        }
+      }
       onConsumeRoomJumpTarget?.();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1091,7 +1109,7 @@ export function FloorsRoomsView({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-semibold text-slate-900">
+          <h2 className="text-xl font-bold text-slate-900">
             ຈັດການຊັ້ນ ແລະ ຫ້ອງພັກ ({floors.length} ຊັ້ນ · {rooms.length} ຫ້ອງ)
           </h2>
           <p className="text-xs text-slate-500 mt-1">
@@ -1102,7 +1120,7 @@ export function FloorsRoomsView({
         <button
           type="button"
           onClick={openAddFloorModal}
-          className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-700 text-white text-xs font-medium rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B4D45] text-white text-xs font-semibold rounded-xl hover:bg-[#083832] transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
         >
           <Plus className="w-4 h-4" />
           <span>ເພີ່ມຊັ້ນໃໝ່</span>
@@ -1199,15 +1217,15 @@ export function FloorsRoomsView({
         })()}
       </DraggableModal>
 
-      {/* Floor Overview Blocks (Soft Pastel Gradients) */}
+      {/* Floor Overview Blocks (Distinct Clear Gradients) */}
       <div className="grid grid-cols-3 xl:grid-cols-6 gap-2.5 sm:gap-3">
         <button
           type="button"
           onClick={() => setSelectedFloorId('all')}
           className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
             selectedFloorId === 'all'
-              ? 'bg-gradient-to-br from-teal-100/90 via-emerald-50 to-sky-100 border-teal-500 ring-1 ring-teal-400/50 text-slate-950 shadow-xs'
-              : 'bg-gradient-to-br from-teal-50/75 via-emerald-50/45 to-sky-50/65 border-teal-200/80 hover:border-teal-400 text-slate-900'
+              ? 'bg-gradient-to-br from-teal-200 via-emerald-100 to-cyan-200 border-teal-600 ring-2 ring-teal-400/50 text-slate-950 shadow-sm'
+              : 'bg-gradient-to-br from-teal-100/90 via-emerald-50 to-cyan-100/80 border-teal-300 hover:border-teal-500 text-slate-900'
           }`}
         >
           <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -1247,29 +1265,29 @@ export function FloorsRoomsView({
           const isSelected = selectedFloorId === floor.id;
           const floorPastels = [
             {
-              idle: 'bg-gradient-to-br from-sky-50/85 via-cyan-50/50 to-teal-50/70 border-sky-200/80 hover:border-sky-400',
-              active: 'bg-gradient-to-br from-sky-100/90 via-cyan-50 to-teal-100 border-sky-500 ring-1 ring-sky-400/50 shadow-xs',
-              countText: 'text-sky-800',
+              idle: 'bg-gradient-to-br from-sky-100/95 via-cyan-50 to-blue-100/90 border-sky-300 hover:border-sky-500',
+              active: 'bg-gradient-to-br from-sky-200 via-cyan-100 to-blue-200 border-sky-600 ring-2 ring-sky-400/50 shadow-sm',
+              countText: 'text-sky-900',
             },
             {
-              idle: 'bg-gradient-to-br from-indigo-50/85 via-violet-50/50 to-sky-50/70 border-indigo-200/80 hover:border-indigo-400',
-              active: 'bg-gradient-to-br from-indigo-100/90 via-violet-50 to-sky-100 border-indigo-500 ring-1 ring-indigo-400/50 shadow-xs',
-              countText: 'text-indigo-800',
+              idle: 'bg-gradient-to-br from-indigo-100/95 via-violet-50 to-purple-100/90 border-indigo-300 hover:border-indigo-500',
+              active: 'bg-gradient-to-br from-indigo-200 via-violet-100 to-purple-200 border-indigo-600 ring-2 ring-indigo-400/50 shadow-sm',
+              countText: 'text-indigo-900',
             },
             {
-              idle: 'bg-gradient-to-br from-amber-50/85 via-orange-50/45 to-yellow-50/70 border-amber-200/80 hover:border-amber-400',
-              active: 'bg-gradient-to-br from-amber-100/90 via-orange-50 to-yellow-100 border-amber-500 ring-1 ring-amber-400/50 shadow-xs',
-              countText: 'text-amber-800',
+              idle: 'bg-gradient-to-br from-amber-100/95 via-orange-50 to-yellow-100/90 border-amber-300 hover:border-amber-500',
+              active: 'bg-gradient-to-br from-amber-200 via-orange-100 to-yellow-200 border-amber-600 ring-2 ring-amber-400/50 shadow-sm',
+              countText: 'text-amber-900',
             },
             {
-              idle: 'bg-gradient-to-br from-emerald-50/85 via-teal-50/45 to-lime-50/70 border-emerald-200/80 hover:border-emerald-400',
-              active: 'bg-gradient-to-br from-emerald-100/90 via-teal-50 to-lime-100 border-emerald-500 ring-1 ring-emerald-400/50 shadow-xs',
-              countText: 'text-emerald-800',
+              idle: 'bg-gradient-to-br from-emerald-100/95 via-teal-50 to-lime-100/90 border-emerald-300 hover:border-emerald-500',
+              active: 'bg-gradient-to-br from-emerald-200 via-teal-100 to-lime-200 border-emerald-600 ring-2 ring-emerald-400/50 shadow-sm',
+              countText: 'text-emerald-900',
             },
             {
-              idle: 'bg-gradient-to-br from-rose-50/85 via-pink-50/45 to-amber-50/70 border-rose-200/80 hover:border-rose-400',
-              active: 'bg-gradient-to-br from-rose-100/90 via-pink-50 to-amber-100 border-rose-500 ring-1 ring-rose-400/50 shadow-xs',
-              countText: 'text-rose-800',
+              idle: 'bg-gradient-to-br from-rose-100/95 via-pink-50 to-orange-100/90 border-rose-300 hover:border-rose-500',
+              active: 'bg-gradient-to-br from-rose-200 via-pink-100 to-orange-200 border-rose-600 ring-2 ring-rose-400/50 shadow-sm',
+              countText: 'text-rose-900',
             },
           ];
           const palette = floorPastels[idx % floorPastels.length];
@@ -3957,33 +3975,77 @@ export function FloorsRoomsView({
                     ໝາຍເຫດ: ເວລາກົດຢືນຢັນ Check-Out ລະບົບຈະແຍກຍອດຄ່າອາຫານ ({formatMoney(mealAmt, currency)}) ເຂົ້າໝວດ &quot;ອາຫານເຊົ້າ &amp; ຫ້ອງອາຫານ&quot; ໂດຍບໍ່ປົນກັບຄ່າຫ້ອງພັກ.
                   </div>
                 )}
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      ຮັບເງິນຄ້າງຊຳລະຕອນ Check-Out
-                    </label>
-                    <FormattedNumberInput
-                      min={0}
-                      allowDecimal={currency === 'USD'}
-                      value={settleAmount}
-                      onChange={setSettleAmount}
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono tabular-nums"
-                    />
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="text-xs font-medium text-slate-700">
+                      ເລືອກການຊຳລະຕອນ Check-Out:
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {remainingDue > 0 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setSettleAmount(remainingDue)}
+                            className={`px-2.5 py-1 text-[11px] font-bold rounded-lg border cursor-pointer ${
+                              settleAmount === remainingDue
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                            }`}
+                          >
+                            ຊຳລະຄົບ ({formatMoney(remainingDue, currency)})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSettleAmount(0)}
+                            className={`px-2.5 py-1 text-[11px] font-bold rounded-lg border cursor-pointer ${
+                              settleAmount === 0
+                                ? 'bg-rose-600 text-white border-rose-600'
+                                : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
+                            }`}
+                          >
+                            ຕິດໜີ້ຄ່າຫ້ອງໄວ້ກ່ອນ (ຈ່າຍນຳຫຼັງ)
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">ຊ່ອງທາງຮັບເງິນ</label>
-                    <select
-                      value={settleMethod}
-                      onChange={(e) => setSettleMethod(e.target.value as PaymentMethod)}
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                    >
-                      {Object.entries(PAYMENT_METHOD_LABELS).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        ຮັບເງິນຄ້າງຊຳລະຕອນ Check-Out
+                      </label>
+                      <FormattedNumberInput
+                        min={0}
+                        allowDecimal={currency === 'USD'}
+                        value={settleAmount}
+                        onChange={setSettleAmount}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">ຊ່ອງທາງຮັບເງິນ</label>
+                      <select
+                        value={settleMethod}
+                        onChange={(e) => setSettleMethod(e.target.value as PaymentMethod)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                      >
+                        {Object.entries(PAYMENT_METHOD_LABELS).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
+                  {remainingDue > settleAmount && (
+                    <div className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-[11px] text-rose-900 leading-relaxed">
+                      <strong>ໂໝດຕິດໜີ້ຄ່າຫ້ອງໄວ້ກ່ອນ:</strong> ຫ້ອງ {activeBooking.roomNumber} ຈະເຊັກອອກ &amp; ວ່າງໃຫ້ແຂກໃໝ່ເຂົ້າພັກໄດ້ທັນທີ, ສ່ວນຍອດຄ້າງ{' '}
+                      <strong className="font-mono">
+                        {formatMoney(Math.max(0, remainingDue - settleAmount), currency)}
+                      </strong>{' '}
+                      ຈະຖືກບັນທຶກເປັນໜີ້ຄ້າງຊຳລະເພື່ອຕິດຕາມ &amp; ເກັບນຳຫຼັງ.
+                    </div>
+                  )}
                 </div>
                 <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                   <input
@@ -4517,13 +4579,15 @@ export function FloorsRoomsView({
                   </span>
                   <span className={finalRemaining > 0 ? 'text-rose-700' : 'text-emerald-800'}>
                     {finalRemaining > 0
-                      ? `ຄົງເຫຼືອ ${formatMoney(finalRemaining, currency)}`
+                      ? `ຕິດໜີ້ຄ້າງ ${formatMoney(finalRemaining, currency)} (ຈ່າຍນຳຫຼັງ)`
                       : 'ຊຳລະຄົບແລ້ວ ✓'}
                   </span>
                 </div>
               </div>
               <p className="text-[11px] text-slate-600 leading-relaxed">
-                ເມື່ອກົດຢືນຢັນ ລະບົບຈະບັນທຶກການຮັບເງິນເຂົ້າບັນຊີ, ປ່ຽນສະຖານະໜ້າຈໍລູກຄ້າເປັນ &quot;ຊຳລະຄົບແລ້ວ&quot; ແລະ ອອກໃບບິນສຸດທ້າຍທັນທີ.
+                {finalRemaining > 0
+                  ? `ເມື່ອກົດຢືນຢັນ ລະບົບຈະ Check-Out ຫ້ອງ ${activeBooking.roomNumber} ໃຫ້ວ່າງພ້ອມຮັບແຂກໃໝ່ທັນທີ ແລະ ບັນທຶກຍອດຕິດໜີ້ຄ້າງ ${formatMoney(finalRemaining, currency)} ໄວ້ໃນລາຍການຕິດໜີ້.`
+                  : 'ເມື່ອກົດຢືນຢັນ ລະບົບຈະບັນທຶກການຮັບເງິນເຂົ້າບັນຊີ, ປ່ຽນສະຖານະໜ້າຈໍລູກຄ້າເປັນ "ຊຳລະຄົບແລ້ວ" ແລະ ອອກໃບບິນສຸດທ້າຍທັນທີ.'}
               </p>
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                 <button

@@ -43,7 +43,7 @@ export type PaymentMethod = 'cash' | 'bank_transfer' | 'card';
 
 export type UserRole = 'admin' | 'staff' | 'pending';
 
-export type OperationKind = 'meeting_rental' | 'dining_breakfast' | 'maintenance';
+export type OperationKind = 'meeting_rental' | 'dining_breakfast' | 'maintenance' | 'minimart_debt';
 
 export type OperationStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
 
@@ -1181,6 +1181,7 @@ export const OPERATION_KIND_LABELS: Record<OperationKind, string> = {
   meeting_rental: 'ຫ້ອງປະຊຸມ & ການເຊົ່າ',
   dining_breakfast: 'ຫ້ອງອາຫານ & ອາຫານເຊົ້າ',
   maintenance: 'ບູລະນະ & ສ້ອມແປງ',
+  minimart_debt: 'ຕິດໜີ້ມິນິມາກ',
 };
 
 export const OPERATION_STATUS_LABELS: Record<OperationStatus, string> = {
@@ -1362,6 +1363,20 @@ export function isBookingNewCheckInToday(
     return isTimestampToday(booking.checkedInAt, todayISO);
   }
   return booking.checkInDate === todayISO;
+}
+
+export function getBookingCheckedOutDateISO(booking?: Booking | null): string {
+  if (!booking) return '';
+  if (booking.checkedOutAt) {
+    const dt = timestampToDate(booking.checkedOutAt);
+    if (dt) {
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      const d = String(dt.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+  }
+  return booking.checkOutDate || '';
 }
 
 export function getDefaultDiningGuestNames(guestsCount: number, existingNames?: string[]): string[] {

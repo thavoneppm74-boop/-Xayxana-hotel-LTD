@@ -143,14 +143,14 @@ export function RoomStoriesStrip({
               }`}
             >
               <div
-                className={`relative w-12 h-12 rounded-full bg-gradient-to-br border-2 flex flex-col items-center justify-center leading-none transition-transform group-hover:scale-105 ${ringClass}`}
+                className={`relative w-12 h-12 rounded-lg bg-gradient-to-br border-2 flex flex-col items-center justify-center leading-none transition-transform group-hover:scale-105 ${ringClass}`}
               >
                 <span className="font-mono font-bold text-xs">{room.roomNumber}</span>
                 <span className="text-[9px] opacity-75 font-mono mt-0.5">
                   ຊ{room.floorNumber}
                 </span>
                 <span
-                  className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full ${badgeBg} text-white flex items-center justify-center ring-2 ring-white`}
+                  className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-sm ${badgeBg} text-white flex items-center justify-center ring-2 ring-white`}
                 >
                   <StatusBadgeIcon className="w-2.5 h-2.5" />
                 </span>

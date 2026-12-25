@@ -26,3 +26,14 @@
    npm run setup-db
    ```
 2. ປ້ອນຂໍ້ມູນໂຄງການ Firebase ໃໝ່ຕາມຂັ້ນຕອນ ແລ້ວດັບເບີ້ນຄລິກ `.bat` ຕາມໂຮງແຮມ ເພື່ອ Deploy ແລະ ສ້າງໄອຄ້ອນໜ້າຈໍໃໝ່ໄດ້ເລີຍ!
+
+---
+
+## 3. ວິທີຖອນການຕິດຕັ້ງ (Uninstall) ເພື່ອຕິດຕັ້ງໃໝ່
+ເມື່ອຕ້ອງການຖອນໄອຄ້ອນ ແລະ ແຄຊແອບອອກຈາກເຄື່ອງເພື່ອຕິດຕັ້ງໃໝ່ (ຂໍ້ມູນໃນ Cloud / Firestore ຈະບໍ່ຖືກລົບ):
+- **Windows:** ດັບເບີ້ນຄລິກ `Uninstall-Xayxana-Hotel.bat`
+- **Mac (macOS):** ດັບເບີ້ນຄລິກ `Uninstall-Xayxana-Hotel.command`
+- **Terminal (ທຸກລະບົບ):** ລັນ `npm run uninstall-app` (ຫຼື `npm run uninstall-app -- --full` ເພື່ອລ້າງໂປຣໄຟລ໌ຕັ້ງຄ່າເກົ່າ, ຟາຍ Build ແລະ Logout Firebase CLI ພ້ອມກັນ)
+
+ຕົວຖອນຈະຖາມຢືນຢັນກ່ອນທຸກຄັ້ງ ແລະ ສາມາດເລືອກໄດ້ວ່າຈະລົບໂປຣໄຟລ໌ຕັ້ງຄ່າເກົ່າ, ຟາຍ `dist`/`dev-dist`, ແລະ Logout Firebase CLI ຫຼືບໍ່. ຫຼັງຖອນແລ້ວ ສາມາດກົດ `Install-Xayxana-Hotel.bat` / `.command` ເພື່ອຕິດຕັ້ງໃໝ່ໄດ້ທັນທີ.
+

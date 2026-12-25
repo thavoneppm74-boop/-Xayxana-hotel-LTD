@@ -436,6 +436,7 @@ export function CustomerDisplayView() {
           (() => {
             const isPaid = activeMinibar.status === 'paid';
             const isChargedToRoom = activeMinibar.status === 'charged_to_room';
+            const isCreditDebt = activeMinibar.status === 'credit_debt';
             const remaining = isPaid || isChargedToRoom ? 0 : activeMinibar.totalAmount;
 
             return (
@@ -459,6 +460,8 @@ export function CustomerDisplayView() {
                     className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold ${
                       isPaid || isChargedToRoom
                         ? 'bg-emerald-400 text-slate-950'
+                        : isCreditDebt
+                        ? 'bg-rose-400 text-slate-950'
                         : 'bg-amber-300 text-slate-950'
                     }`}
                   >
@@ -467,6 +470,8 @@ export function CustomerDisplayView() {
                       ? 'ຊຳລະຄົບແລ້ວ'
                       : isChargedToRoom
                       ? `ລົງບິນຫ້ອງ ${activeMinibar.roomNumber || ''} ແລ້ວ`
+                      : isCreditDebt
+                      ? 'ບັນທຶກຕິດໜີ້ (ຈ່າຍນຳຫຼັງ)'
                       : activeMinibar.items.length === 0
                       ? 'ກຳລັງເປີດບິນຂາຍມິນິມາກ...'
                       : 'ກຳລັງຄິດໄລ່ · ລໍຖ້າຊຳລະ'}
@@ -494,6 +499,8 @@ export function CustomerDisplayView() {
                     <div className="font-semibold text-slate-800 text-sm sm:text-base">
                       {isChargedToRoom
                         ? 'ລົງບິນຫ້ອງພັກ'
+                        : isCreditDebt
+                        ? 'ບັນທຶກຕິດໜີ້ (ຈ່າຍນຳຫຼັງ)'
                         : PAYMENT_METHOD_LABELS[activeMinibar.paymentMethod] || 'ເງິນສົດ'}
                     </div>
                   </div>
@@ -574,7 +581,11 @@ export function CustomerDisplayView() {
                       )}
                       <div className="pt-3 border-t-2 border-slate-200 space-y-1">
                         <div className="text-xs sm:text-sm font-semibold text-slate-600">
-                          {isPaid || isChargedToRoom ? 'ສະຖານະການຊຳລະ' : 'ຍອດທີ່ຕ້ອງຊຳລະ'}
+                          {isPaid || isChargedToRoom
+                            ? 'ສະຖານະການຊຳລະ'
+                            : isCreditDebt
+                            ? 'ຍອດຕິດໜີ້ (ຈ່າຍນຳຫຼັງ)'
+                            : 'ຍອດທີ່ຕ້ອງຊຳລະ'}
                         </div>
                         <div
                           className={`text-2xl sm:text-4xl font-mono font-extrabold tracking-tight tabular-nums ${
@@ -591,10 +602,15 @@ export function CustomerDisplayView() {
                             ? 'ຊຳລະຄົບແລ້ວ ✓'
                             : formatMoney(remaining, currency)}
                         </div>
+                        {isCreditDebt && (
+                          <div className="text-xs font-bold text-rose-700">
+                            ບັນທຶກຕິດໜີ້ແລ້ວ · ລໍຖ້າຊຳລະນຳຫຼັງ
+                          </div>
+                        )}
                       </div>
                     </div>
 
-                    {bankAccount && !isChargedToRoom && (
+                    {bankAccount && !isChargedToRoom && !isCreditDebt && (
                       <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4 text-xs sm:text-sm space-y-1">
                         <div className="font-bold text-sky-950">ຂໍ້ມູນບັນຊີໂອນຊຳລະ:</div>
                         {bankName && <div className="text-slate-700">{bankName}</div>}

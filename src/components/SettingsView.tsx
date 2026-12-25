@@ -262,6 +262,13 @@ export function SettingsView({
   onBlockedAction,
 }: SettingsViewProps) {
   const [subTab, setSubTab] = useState<SettingsSubTab>(isLicenseLocked ? 'about' : 'hotel');
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isLicenseLocked) {
+      setSubTab('about');
+    }
+  }, [isLicenseLocked]);
 
   // About System & Creator License Manager State
   const [showCreatorAuthModal, setShowCreatorAuthModal] = useState(false);
@@ -316,7 +323,7 @@ export function SettingsView({
     );
     setLicCustomMessage(cfg.customMessage ?? '');
     setLicCreatorContact(cfg.creatorContact ?? '');
-    setLicRequireInstallAuth(cfg.requireInstallAuthorization !== false);
+    setLicRequireInstallAuth(cfg.requireInstallAuthorization === true);
     setLicAuthorizedProjectId(cfg.authorizedProjectId || getCurrentProjectId());
     setLicInstallCodeInput('');
     setLicNewCreatorCode('');
@@ -435,9 +442,11 @@ export function SettingsView({
     const prevAuthorizedProject =
       settings?.systemLicense?.authorizedProjectId || DEFAULT_AUTHORIZED_PROJECT_ID;
 
-    // Require the App Install Authorization Code when unlocking an unauthorized project or changing authorizedProjectId
+    // Require the App Install Authorization Code only when trial install-lock is active on an unmatched project
     const needsInstallCodeCheck =
-      effectiveLicenseEval.isInstallBlocked || targetAuthorizedProject !== prevAuthorizedProject;
+      licMode === 'trial' &&
+      licRequireInstallAuth &&
+      (effectiveLicenseEval.isInstallBlocked || targetAuthorizedProject !== prevAuthorizedProject);
 
     if (needsInstallCodeCheck) {
       const okInstall = await verifyInstallPasscode(
@@ -486,8 +495,9 @@ export function SettingsView({
           creatorContact: licCreatorContact.trim(),
           creatorPasscodeHash: nextCreatorHash,
           installPasscodeHash: nextInstallHash,
-          authorizedProjectId: targetAuthorizedProject,
-          requireInstallAuthorization: licRequireInstallAuth,
+          authorizedProjectId:
+            licMode === 'permanent' ? currentProjectId : targetAuthorizedProject,
+          requireInstallAuthorization: licMode === 'trial' ? licRequireInstallAuth : false,
           updatedAtISO: new Date().toISOString(),
           updatedByEmail: userName,
         },
@@ -1081,6 +1091,7 @@ export function SettingsView({
     if (!isAdmin) return;
     setSaving(true);
     setSavedNotice(false);
+    setSettingsError(null);
     try {
       await updateHotelSettings(
         {
@@ -1104,6 +1115,10 @@ export function SettingsView({
       );
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 3000);
+    } catch (err) {
+      setSettingsError(
+        err instanceof Error ? err.message : 'ບໍ່ສາມາດບັນທຶກຂໍ້ມູນໂຮງແຮມໄດ້ ກະລຸນາລອງໃໝ່.'
+      );
     } finally {
       setSaving(false);
     }
@@ -1114,6 +1129,7 @@ export function SettingsView({
     if (!isAdmin) return;
     setBuildingsSaving(true);
     setBuildingsSavedNotice(false);
+    setSettingsError(null);
     try {
       const cleaned = buildingsDraft
         .map((b, idx) => ({
@@ -1127,6 +1143,10 @@ export function SettingsView({
       await updateHotelSettings({ buildings: cleaned }, uid, staffUids);
       setBuildingsSavedNotice(true);
       setTimeout(() => setBuildingsSavedNotice(false), 3000);
+    } catch (err) {
+      setSettingsError(
+        err instanceof Error ? err.message : 'ບໍ່ສາມາດບັນທຶກຂໍ້ມູນອາຄານ/ເຄົາເຕີໄດ້.'
+      );
     } finally {
       setBuildingsSaving(false);
     }
@@ -1136,6 +1156,7 @@ export function SettingsView({
     if (!isAdmin) return;
     setFloorBuildingBusyId(floor.id);
     setFloorBuildingNotice(null);
+    setSettingsError(null);
     try {
       const floorRooms = allRooms.filter((r) => r.floorId === floor.id);
       await assignFloorToBuilding(floor.id, nextBuildingId, floorRooms);
@@ -1145,6 +1166,10 @@ export function SettingsView({
         `ຍ້າຍ "${floor.name}" (${floorRooms.length} ຫ້ອງ) ໄປ "${bName}" ສຳເລັດແລ້ວ`
       );
       setTimeout(() => setFloorBuildingNotice(null), 3500);
+    } catch (err) {
+      setSettingsError(
+        err instanceof Error ? err.message : 'ບໍ່ສາມາດຍ້າຍຊັ້ນໄປອາຄານໃໝ່ໄດ້.'
+      );
     } finally {
       setFloorBuildingBusyId(null);
     }
@@ -1156,6 +1181,7 @@ export function SettingsView({
     setWebSaving(true);
     setWebSavedNotice(false);
     setWebImgError(null);
+    setSettingsError(null);
     try {
       await updateHotelSettings(
         {
@@ -1172,6 +1198,10 @@ export function SettingsView({
       );
       setWebSavedNotice(true);
       setTimeout(() => setWebSavedNotice(false), 3000);
+    } catch (err) {
+      setWebImgError(
+        err instanceof Error ? err.message : 'ບໍ່ສາມາດບັນທຶກເນື້ອຫາໜ້າເວັບໄດ້.'
+      );
     } finally {
       setWebSaving(false);
     }
@@ -1182,10 +1212,15 @@ export function SettingsView({
     if (!isAdmin) return;
     setSalarySaving(true);
     setSalarySavedNotice(false);
+    setSettingsError(null);
     try {
       await updateHotelSettings({ positionSalaries }, uid, staffUids);
       setSalarySavedNotice(true);
       setTimeout(() => setSalarySavedNotice(false), 3000);
+    } catch (err) {
+      setSettingsError(
+        err instanceof Error ? err.message : 'ບໍ່ສາມາດບັນທຶກຖານເງິນເດືອນໄດ້.'
+      );
     } finally {
       setSalarySaving(false);
     }
@@ -1195,6 +1230,7 @@ export function SettingsView({
     e.preventDefault();
     if (!isAdmin || !empFullName.trim()) return;
     setEmpBusy(true);
+    setSettingsError(null);
     try {
       const posLabel = getPositionLabel(empPosCode);
       const resolvedPhoto = empPhotoUrl ? convertGoogleDriveImageUrl(empPhotoUrl) : '';
@@ -1230,6 +1266,10 @@ export function SettingsView({
         });
       }
       setShowEmpModal(false);
+    } catch (err) {
+      setSettingsError(
+        err instanceof Error ? err.message : 'ບໍ່ສາມາດບັນທຶກຂໍ້ມູນພະນັກງານໄດ້.'
+      );
     } finally {
       setEmpBusy(false);
     }
@@ -1239,6 +1279,7 @@ export function SettingsView({
     e.preventDefault();
     if (!isAdmin || !resignTarget) return;
     setEmpBusy(true);
+    setSettingsError(null);
     try {
       await markEmployeeResigned({
         employeeId: resignTarget.id,
@@ -1247,6 +1288,10 @@ export function SettingsView({
       });
       setResignTarget(null);
       setResignReason('');
+    } catch (err) {
+      setSettingsError(
+        err instanceof Error ? err.message : 'ບໍ່ສາມາດບັນທຶກການລາອອກໄດ້.'
+      );
     } finally {
       setEmpBusy(false);
     }
@@ -1256,6 +1301,7 @@ export function SettingsView({
     e.preventDefault();
     if (!isAdmin || !payModalEmp || payAmount <= 0) return;
     setPayBusy(true);
+    setSettingsError(null);
     try {
       await payEmployeeSalary({
         employee: payModalEmp,
@@ -1269,6 +1315,10 @@ export function SettingsView({
         staffUids,
       });
       setPayModalEmp(null);
+    } catch (err) {
+      setSettingsError(
+        err instanceof Error ? err.message : 'ບໍ່ສາມາດບັນທຶກການຈ່າຍເງິນເດືອນໄດ້.'
+      );
     } finally {
       setPayBusy(false);
     }
@@ -1509,6 +1559,22 @@ export function SettingsView({
           </p>
         </div>
       </div>
+
+      {settingsError && (
+        <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{settingsError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSettingsError(null)}
+            className="text-rose-700 hover:text-rose-950 font-semibold shrink-0 cursor-pointer"
+          >
+            ປິດ
+          </button>
+        </div>
+      )}
 
       {/* Sub-navigation Tabs */}
       <div className="flex flex-wrap items-center gap-2 bg-white border border-slate-200 rounded-2xl p-2">
@@ -4025,6 +4091,7 @@ export function SettingsView({
                                   disabled={isBusy}
                                   onClick={async () => {
                                     setStaffBusyUid(u.uid);
+                                    setPermActionError(null);
                                     try {
                                       await updateStaffPermissions({
                                         targetUid: u.uid,
@@ -4036,6 +4103,10 @@ export function SettingsView({
                                       });
                                       setPermSavedUid(u.uid);
                                       setTimeout(() => setPermSavedUid(null), 2500);
+                                    } catch (err) {
+                                      setPermActionError(
+                                        err instanceof Error ? err.message : 'ບໍ່ສາມາດບັນທຶກສິດການນຳໃຊ້ໄດ້'
+                                      );
                                     } finally {
                                       setStaffBusyUid(null);
                                     }
@@ -4554,70 +4625,79 @@ export function SettingsView({
               <span>3. ປ້ອງກັນການລັກຕິດຕັ້ງໃໝ່ &amp; ຄວາມປອດໄພລະຫັດ</span>
             </div>
 
-            <label className="flex items-start gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={licRequireInstallAuth}
-                onChange={(e) => setLicRequireInstallAuth(e.target.checked)}
-                className="mt-0.5 rounded border-slate-300 text-teal-700"
-              />
-              <span className="text-slate-700 leading-relaxed">
-                <strong>ຜູກມັດ Firebase Project ທີ່ໄດ້ຮັບອະນຸຍາດ</strong> (ຖ້າມີຜູ້ເອົາຟາຍແອັບໄປຕິດຕັ້ງໃສ່ Firebase Project ອື່ນເອງ ແອັບຈະຖືກລັອກທັນທີຈົນກວ່າຈະໃສ່ລະຫັດອະນຸຍາດຕິດຕັ້ງ)
-              </span>
-            </label>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">
-                  Firebase Project ID ທີ່ອະນຸຍາດ
-                </label>
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    value={licAuthorizedProjectId}
-                    onChange={(e) => setLicAuthorizedProjectId(e.target.value)}
-                    className="flex-1 px-3 py-2 border border-slate-300 rounded-lg font-mono text-[11px]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setLicAuthorizedProjectId(getCurrentProjectId())}
-                    className="px-2.5 py-2 border border-slate-300 bg-slate-50 rounded-lg font-semibold hover:bg-slate-100 cursor-pointer whitespace-nowrap"
-                  >
-                    ໃຊ້ຄ່າປັດຈຸບັນ
-                  </button>
-                </div>
+            {licMode === 'permanent' ? (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 text-emerald-950 leading-relaxed">
+                <strong>ໂໝດຖາວອນ (Permanent):</strong> ລະບົບຈະເປີດໃຊ້ງານຕະຫຼອດ ໂດຍບໍ່ກຳນົດວັນໝົດອາຍຸ ແລະ ບໍ່ລັອກໂຄງການ — ສາມາດກັບມາເປີດການທົດລອງ/ກຳນົດວັນໃໝ່ໄດ້ທຸກເວລາ.
               </div>
+            ) : (
+              <>
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={licRequireInstallAuth}
+                    onChange={(e) => setLicRequireInstallAuth(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 text-teal-700"
+                  />
+                  <span className="text-slate-700 leading-relaxed">
+                    <strong>ຜູກມັດ Firebase Project ທີ່ໄດ້ຮັບອະນຸຍາດ</strong> (ຖ້າມີຜູ້ເອົາຟາຍແອັບໄປຕິດຕັ້ງໃສ່ Firebase Project ອື່ນເອງ ແອັບຈະຖືກລັອກທັນທີຈົນກວ່າຈະໃສ່ລະຫັດອະນຸຍາດຕິດຕັ້ງ)
+                  </span>
+                </label>
 
-              {(effectiveLicenseEval.isInstallBlocked ||
-                licAuthorizedProjectId.trim() !==
-                  (settings?.systemLicense?.authorizedProjectId ||
-                    DEFAULT_AUTHORIZED_PROJECT_ID)) && (
-                <div>
-                  <label className="block font-semibold text-rose-700 mb-1">
-                    ລະຫັດອະນຸຍາດຕິດຕັ້ງແອບ (App Install Code) *
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showInstallCodeText ? 'text' : 'password'}
-                      required
-                      value={licInstallCodeInput}
-                      onChange={(e) => setLicInstallCodeInput(e.target.value)}
-                      placeholder="ປ້ອນລະຫັດຕິດຕັ້ງແອບ..."
-                      className="w-full pl-3 pr-9 py-2 border border-rose-300 rounded-lg font-mono bg-rose-50/40"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowInstallCodeText((v) => !v)}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-rose-600 hover:text-rose-800 hover:bg-rose-100 cursor-pointer"
-                      title={showInstallCodeText ? 'ຊ້ອນລະຫັດ' : 'ເປີດເບິ່ງລະຫັດ'}
-                      aria-label={showInstallCodeText ? 'ຊ້ອນລະຫັດ' : 'ເປີດເບິ່ງລະຫັດ'}
-                    >
-                      {showInstallCodeText ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-medium text-slate-700 mb-1">
+                      Firebase Project ID ທີ່ອະນຸຍາດ
+                    </label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={licAuthorizedProjectId}
+                        onChange={(e) => setLicAuthorizedProjectId(e.target.value)}
+                        className="flex-1 px-3 py-2 border border-slate-300 rounded-lg font-mono text-[11px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setLicAuthorizedProjectId(getCurrentProjectId())}
+                        className="px-2.5 py-2 border border-slate-300 bg-slate-50 rounded-lg font-semibold hover:bg-slate-100 cursor-pointer whitespace-nowrap"
+                      >
+                        ໃຊ້ຄ່າປັດຈຸບັນ
+                      </button>
+                    </div>
                   </div>
+
+                  {licRequireInstallAuth &&
+                    (effectiveLicenseEval.isInstallBlocked ||
+                      licAuthorizedProjectId.trim() !==
+                        (settings?.systemLicense?.authorizedProjectId ||
+                          DEFAULT_AUTHORIZED_PROJECT_ID)) && (
+                    <div>
+                      <label className="block font-semibold text-rose-700 mb-1">
+                        ລະຫັດອະນຸຍາດຕິດຕັ້ງແອບ (App Install Code) *
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showInstallCodeText ? 'text' : 'password'}
+                          required
+                          value={licInstallCodeInput}
+                          onChange={(e) => setLicInstallCodeInput(e.target.value)}
+                          placeholder="ປ້ອນລະຫັດຕິດຕັ້ງແອບ..."
+                          className="w-full pl-3 pr-9 py-2 border border-rose-300 rounded-lg font-mono bg-rose-50/40"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowInstallCodeText((v) => !v)}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-rose-600 hover:text-rose-800 hover:bg-rose-100 cursor-pointer"
+                          title={showInstallCodeText ? 'ຊ້ອນລະຫັດ' : 'ເປີດເບິ່ງລະຫັດ'}
+                          aria-label={showInstallCodeText ? 'ຊ້ອນລະຫັດ' : 'ເປີດເບິ່ງລະຫັດ'}
+                        >
+                          {showInstallCodeText ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              </>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
               <div>

@@ -8,7 +8,6 @@ import {
   type MealLog,
   type PaymentMethod,
 } from '../types/hotel';
-import firebaseConfig from '../../firebase-applet-config.json';
 import { auth, db } from './firebase';
 
 export const CUSTOMER_DISPLAY_CHANNEL = 'xayxana_customer_display';
@@ -17,20 +16,6 @@ export const VIDEO_DISPLAY_CHANNEL = 'xayxana_video_display';
 export const VIDEO_DISPLAY_STORAGE_KEY = 'xayxana_video_display_config';
 
 export function getDisplayScreenUrl(mode: 'customer' | 'video'): string {
-  if (typeof window === 'undefined') {
-    return `/?display=${mode}`;
-  }
-  const currentOrigin = window.location.origin.replace(/\/+$/, '');
-  const isAiStudioTempOrigin =
-    !currentOrigin ||
-    currentOrigin.includes('run.app') ||
-    currentOrigin.includes('googleusercontent');
-  if (isAiStudioTempOrigin) {
-    const projectId = (
-      (firebaseConfig as { projectId?: string }).projectId || 'xayxana-hotel-sonelay-ltd'
-    ).trim();
-    return `https://${projectId}.firebaseapp.com/?display=${mode}`;
-  }
   return `/?display=${mode}`;
 }
 
@@ -142,7 +127,7 @@ export interface CustomerDisplayMinibarSale {
   totalAmount: number;
   paidAmount: number;
   paymentMethod: PaymentMethod;
-  status: 'draft' | 'paid' | 'charged_to_room';
+  status: 'draft' | 'paid' | 'charged_to_room' | 'credit_debt';
   notes?: string;
 }
 

@@ -34,6 +34,7 @@ import {
   formatMoney,
   formatTimestampHHMM,
   formatTimestampShortDateTime,
+  getBookingCheckedOutDateISO,
   getMealLogPortionCount,
   getRoomTypeLabel,
   getRoomTypeOptions,
@@ -69,6 +70,7 @@ import {
   createGroupBookingWithSync,
   rejectOnlineBooking,
   setBookingDiningChecklistClosed,
+  settleBookingDebtPayment,
   updateBookingDetails,
   updateBookingMeals,
 } from '../lib/hotelService';
@@ -228,6 +230,12 @@ export function BookingsView({
   const [roomStatusBoardFilter, setRoomStatusBoardFilter] = useState<'all' | RoomStatus>('all');
   const [showRoomStatusBoard, setShowRoomStatusBoard] = useState(true);
   const [showHistoryList, setShowHistoryList] = useState(true);
+  const [historyPeriodMode, setHistoryPeriodMode] = useState<'day' | 'month' | 'year' | 'custom' | 'all'>('day');
+  const [historySelectedDay, setHistorySelectedDay] = useState<string>(() => getTodayISO());
+  const [historySelectedMonth, setHistorySelectedMonth] = useState<string>(() => getTodayISO().slice(0, 7));
+  const [historySelectedYear, setHistorySelectedYear] = useState<string>(() => getTodayISO().slice(0, 4));
+  const [historyDateFrom, setHistoryDateFrom] = useState<string>('');
+  const [historyDateTo, setHistoryDateTo] = useState<string>('');
   const [localNewModal, setLocalNewModal] = useState(false);
   const [checkoutTarget, setCheckoutTarget] = useState<Booking | null>(null);
   const [finalBillState, setFinalBillState] = useState<{
@@ -238,6 +246,10 @@ export function BookingsView({
   const [penaltyBillState, setPenaltyBillState] = useState<CustomerDisplayPenaltyBill | null>(null);
   const [showConfirmCheckoutPopup, setShowConfirmCheckoutPopup] = useState(false);
   const [showConfirmPenaltyPopup, setShowConfirmPenaltyPopup] = useState(false);
+  const [debtSettleBooking, setDebtSettleBooking] = useState<Booking | null>(null);
+  const [debtSettleAmount, setDebtSettleAmount] = useState(0);
+  const [debtSettleMethod, setDebtSettleMethod] = useState<PaymentMethod>('cash');
+  const [debtSettleNote, setDebtSettleNote] = useState('');
   const [earlyCheckInTarget, setEarlyCheckInTarget] = useState<Booking | null>(null);
   const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
   const [penaltyCancelTarget, setPenaltyCancelTarget] = useState<Booking | null>(null);
@@ -497,7 +509,16 @@ export function BookingsView({
       });
   }, [bookings, searchQuery, statusFilter, buildingById, roomBuildingMap, floorBuildingMap]);
 
-  const { activeBoxBookings, historyListBookings } = useMemo(() => {
+  const historyYears = useMemo(() => {
+    const years = new Set<string>([today.slice(0, 4)]);
+    for (const bk of bookings) {
+      const d = getBookingCheckedOutDateISO(bk) || getBookingActivityDate(bk);
+      if (d && /^\d{4}/.test(d)) years.add(d.slice(0, 4));
+    }
+    return Array.from(years).sort((a, b) => b.localeCompare(a));
+  }, [bookings, today]);
+
+  const { activeBoxBookings, allHistoryCount, historyListBookings } = useMemo(() => {
     const sortLatestFirst = (a: Booking, b: Booking) => {
       const secDiff = getBookingActivitySeconds(b) - getBookingActivitySeconds(a);
       if (secDiff !== 0) return secDiff;
@@ -508,10 +529,35 @@ export function BookingsView({
       return a.roomNumber.localeCompare(b.roomNumber);
     };
 
+    const matchesHistoryPeriod = (bk: Booking) => {
+      if (historyPeriodMode === 'all') return true;
+      const refDate =
+        bk.status === 'checked_out'
+          ? getBookingCheckedOutDateISO(bk) || getBookingActivityDate(bk) || bk.checkOutDate
+          : getBookingActivityDate(bk) || bk.checkInDate;
+      if (historyPeriodMode === 'day') {
+        return !historySelectedDay || refDate === historySelectedDay;
+      }
+      if (historyPeriodMode === 'month') {
+        return !historySelectedMonth || refDate.startsWith(historySelectedMonth);
+      }
+      if (historyPeriodMode === 'year') {
+        return !historySelectedYear || refDate.startsWith(historySelectedYear);
+      }
+      if (historyPeriodMode === 'custom') {
+        if (historyDateFrom && refDate < historyDateFrom) return false;
+        if (historyDateTo && refDate > historyDateTo) return false;
+        return true;
+      }
+      return true;
+    };
+
     if (statusFilter === 'checked_out' || statusFilter === 'cancelled') {
+      const sortedAll = [...filteredBookings].sort(sortLatestFirst);
       return {
         activeBoxBookings: [] as Booking[],
-        historyListBookings: [...filteredBookings].sort(sortLatestFirst),
+        allHistoryCount: sortedAll.length,
+        historyListBookings: sortedAll.filter(matchesHistoryPeriod),
       };
     }
 
@@ -540,9 +586,20 @@ export function BookingsView({
 
     return {
       activeBoxBookings: active,
-      historyListBookings: history,
+      allHistoryCount: history.length,
+      historyListBookings: history.filter(matchesHistoryPeriod),
     };
-  }, [filteredBookings, statusFilter, latestActivityDate]);
+  }, [
+    filteredBookings,
+    statusFilter,
+    latestActivityDate,
+    historyPeriodMode,
+    historySelectedDay,
+    historySelectedMonth,
+    historySelectedYear,
+    historyDateFrom,
+    historyDateTo,
+  ]);
 
   // Per-status + per-floor/building summary blocks
   const statusFloorSummary = useMemo(() => {
@@ -600,36 +657,36 @@ export function BookingsView({
         key: 'all',
         label: 'ທັງໝົດ',
         accent: 'text-teal-950',
-        idleCard: 'bg-gradient-to-br from-teal-50/85 via-white to-emerald-50/75 border-teal-200 hover:border-teal-400',
-        activeCard: 'bg-gradient-to-br from-teal-100/90 via-emerald-50 to-sky-100/90 border-teal-500 ring-1 ring-teal-400/40',
+        idleCard: 'bg-gradient-to-br from-teal-100/95 via-emerald-50 to-cyan-100/85 border-teal-300 hover:border-teal-500',
+        activeCard: 'bg-gradient-to-br from-teal-200 via-emerald-100 to-cyan-200 border-teal-600 ring-2 ring-teal-400/50',
       },
       {
         key: 'confirmed',
         label: 'ຈອງລ່ວງໜ້າ',
-        accent: 'text-amber-800',
-        idleCard: 'bg-gradient-to-br from-amber-50/85 via-white to-orange-50/70 border-amber-200 hover:border-amber-400',
-        activeCard: 'bg-gradient-to-br from-amber-100/90 via-amber-50 to-orange-50 border-amber-500 ring-1 ring-amber-400/40',
+        accent: 'text-amber-950',
+        idleCard: 'bg-gradient-to-br from-amber-100/95 via-yellow-50 to-orange-100/85 border-amber-300 hover:border-amber-500',
+        activeCard: 'bg-gradient-to-br from-amber-200 via-yellow-100 to-orange-200 border-amber-600 ring-2 ring-amber-400/50',
       },
       {
         key: 'checked_in',
         label: 'ກຳລັງພັກ',
-        accent: 'text-sky-800',
-        idleCard: 'bg-gradient-to-br from-sky-50/85 via-white to-cyan-50/70 border-sky-200 hover:border-sky-400',
-        activeCard: 'bg-gradient-to-br from-sky-100/90 via-cyan-50 to-teal-50 border-sky-500 ring-1 ring-sky-400/40',
+        accent: 'text-sky-950',
+        idleCard: 'bg-gradient-to-br from-sky-100/95 via-cyan-50 to-blue-100/85 border-sky-300 hover:border-sky-500',
+        activeCard: 'bg-gradient-to-br from-sky-200 via-cyan-100 to-blue-200 border-sky-600 ring-2 ring-sky-400/50',
       },
       {
         key: 'checked_out',
         label: 'ເຊັກເອົາແລ້ວ',
-        accent: 'text-emerald-800',
-        idleCard: 'bg-gradient-to-br from-emerald-50/85 via-white to-green-50/70 border-emerald-200 hover:border-emerald-400',
-        activeCard: 'bg-gradient-to-br from-emerald-100/90 via-teal-50 to-green-50 border-emerald-500 ring-1 ring-emerald-400/40',
+        accent: 'text-emerald-950',
+        idleCard: 'bg-gradient-to-br from-emerald-100/95 via-green-50 to-lime-100/85 border-emerald-300 hover:border-emerald-500',
+        activeCard: 'bg-gradient-to-br from-emerald-200 via-green-100 to-lime-200 border-emerald-600 ring-2 ring-emerald-400/50',
       },
       {
         key: 'cancelled',
         label: 'ຍົກເລີກ',
-        accent: 'text-rose-700',
-        idleCard: 'bg-gradient-to-br from-rose-50/80 via-white to-pink-50/65 border-rose-200 hover:border-rose-300',
-        activeCard: 'bg-gradient-to-br from-rose-100/80 via-pink-50 to-slate-50 border-rose-400 ring-1 ring-rose-300/40',
+        accent: 'text-rose-950',
+        idleCard: 'bg-gradient-to-br from-rose-100/95 via-pink-50 to-red-100/85 border-rose-300 hover:border-rose-500',
+        activeCard: 'bg-gradient-to-br from-rose-200 via-pink-100 to-red-200 border-rose-600 ring-2 ring-rose-400/50',
       },
     ];
 
@@ -1114,7 +1171,7 @@ export function BookingsView({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-semibold text-slate-900">ການຈອງ ແລະ ແຂກເຂົ້າພັກ</h2>
+          <h2 className="text-xl font-bold text-slate-900">ການຈອງ ແລະ ແຂກເຂົ້າພັກ</h2>
           <p className="text-xs text-slate-500 mt-1">
             ຈັດການການຈອງລ່ວງໜ້າ, Check-In, Check-Out ແລະ ຕິດຕາມຍອດຄ້າງຊຳລະຂອງແຂກ
           </p>
@@ -1124,7 +1181,7 @@ export function BookingsView({
             <button
               type="button"
               onClick={onOpenOnlinePortal}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-fuchsia-300 bg-gradient-to-r from-fuchsia-50 via-pink-50 to-purple-50 text-fuchsia-950 text-xs font-semibold rounded-lg hover:border-fuchsia-400 whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-fuchsia-200 bg-fuchsia-50 text-fuchsia-900 text-xs font-semibold rounded-xl hover:bg-fuchsia-100 whitespace-nowrap cursor-pointer"
             >
               <Globe className="w-3.5 h-3.5 text-fuchsia-700" />
               <span>ເປີດໜ້າຈອງອອນລາຍ</span>
@@ -1133,15 +1190,15 @@ export function BookingsView({
           <button
             type="button"
             onClick={openGroupBookingModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-teal-600 bg-teal-50 text-teal-900 text-xs font-semibold rounded-lg hover:bg-teal-100 whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-teal-200 bg-teal-50 text-teal-900 text-xs font-semibold rounded-xl hover:bg-teal-100 whitespace-nowrap cursor-pointer"
           >
-            <Users className="w-4 h-4 text-teal-700" />
+            <Users className="w-4 h-4" />
             <span>ຈອງແບບທົວ / ຫຼາຍຫ້ອງ</span>
           </button>
           <button
             type="button"
             onClick={openNewBooking}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-teal-700 text-white text-xs font-medium rounded-lg hover:bg-teal-800 whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B4D45] text-white text-xs font-semibold rounded-xl hover:bg-[#083832] whitespace-nowrap cursor-pointer shadow-xs"
           >
             <Plus className="w-4 h-4" />
             <span>ສ້າງການຈອງ / Check-In</span>
@@ -1959,40 +2016,141 @@ export function BookingsView({
       )}
 
       {/* Plain History List for Checked-out / Cancelled Bookings */}
-      {historyListBookings.length > 0 && (
+      {(allHistoryCount > 0 || historyListBookings.length > 0) && (
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-xs sm:text-sm font-semibold text-slate-900">
-                ປະຫວັດລາຍການທີ່ອອກແລ້ວ &amp; ຍົກເລີກ ({historyListBookings.length} ລາຍການ)
-              </h3>
-              <p className="text-[11px] text-slate-500">
-                ສະແດງເປັນລິດລາຍການທຳມະດາ ເພື່ອບໍ່ໃຫ້ປົນກັບບັອກຫ້ອງທີ່ກຳລັງເຄື່ອນໄຫວ
-              </p>
+          <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs sm:text-sm font-semibold text-slate-900">
+                  ປະຫວັດລາຍການທີ່ອອກແລ້ວ &amp; ຍົກເລີກ ({historyListBookings.length} / ທັງໝົດ {allHistoryCount} ລາຍການ)
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  ສະແດງເປັນລິດລາຍການທຳມະດາ ເພື່ອບໍ່ໃຫ້ປົນກັບບັອກຫ້ອງທີ່ກຳລັງເຄື່ອນໄຫວ
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowHistoryList((v) => !v)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                {showHistoryList || searchQuery.trim() !== '' || statusFilter === 'checked_out' || statusFilter === 'cancelled' ? (
+                  <>
+                    <ChevronUp className="w-3.5 h-3.5" />
+                    <span>ຫຍໍ້ປະຫວັດ</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="w-3.5 h-3.5" />
+                    <span>ເປີດເບິ່ງປະຫວັດ ({historyListBookings.length})</span>
+                  </>
+                )}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowHistoryList((v) => !v)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer"
-            >
-              {showHistoryList || searchQuery.trim() !== '' || statusFilter === 'checked_out' || statusFilter === 'cancelled' ? (
-                <>
-                  <ChevronUp className="w-3.5 h-3.5" />
-                  <span>ຫຍໍ້ປະຫວັດ</span>
-                </>
-              ) : (
-                <>
-                  <ChevronDown className="w-3.5 h-3.5" />
-                  <span>ເປີດເບິ່ງປະຫວັດ ({historyListBookings.length})</span>
-                </>
+
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/70">
+              <span className="text-[11px] font-semibold text-slate-600">ຕົວກອງເວລາ:</span>
+              <div className="inline-flex flex-wrap items-center gap-1 bg-slate-100 p-0.5 rounded-lg">
+                {(
+                  [
+                    { key: 'day', label: 'ລາຍວັນ' },
+                    { key: 'month', label: 'ລາຍເດືອນ' },
+                    { key: 'year', label: 'ລາຍປີ' },
+                    { key: 'custom', label: 'ເລືອກຊ່ວງວັນທີ' },
+                    { key: 'all', label: 'ທັງໝົດ' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setHistoryPeriodMode(opt.key)}
+                    className={`px-2 py-1 text-[11px] rounded-md transition-colors cursor-pointer ${
+                      historyPeriodMode === opt.key
+                        ? 'bg-slate-900 text-white font-semibold'
+                        : 'text-slate-700 hover:bg-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              {historyPeriodMode === 'day' && (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="date"
+                    value={historySelectedDay}
+                    onChange={(e) => setHistorySelectedDay(e.target.value)}
+                    className="px-2 py-1 text-xs border border-teal-300 rounded-lg font-mono bg-white"
+                  />
+                  {historySelectedDay !== today && (
+                    <button
+                      type="button"
+                      onClick={() => setHistorySelectedDay(today)}
+                      className="px-2 py-1 text-[11px] font-medium bg-teal-50 text-teal-800 border border-teal-200 rounded-md cursor-pointer"
+                    >
+                      ມື້ນີ້
+                    </button>
+                  )}
+                </div>
               )}
-            </button>
+              {historyPeriodMode === 'month' && (
+                <input
+                  type="month"
+                  value={historySelectedMonth}
+                  onChange={(e) => setHistorySelectedMonth(e.target.value)}
+                  className="px-2 py-1 text-xs border border-teal-300 rounded-lg font-mono bg-white"
+                />
+              )}
+              {historyPeriodMode === 'year' && (
+                <select
+                  value={historySelectedYear}
+                  onChange={(e) => setHistorySelectedYear(e.target.value)}
+                  className="px-2 py-1 text-xs border border-teal-300 rounded-lg font-mono bg-white"
+                >
+                  {historyYears.map((yr) => (
+                    <option key={yr} value={yr}>
+                      ປີ {yr}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {historyPeriodMode === 'custom' && (
+                <div className="flex flex-wrap items-center gap-1">
+                  <input
+                    type="date"
+                    value={historyDateFrom}
+                    onChange={(e) => setHistoryDateFrom(e.target.value)}
+                    className="px-2 py-1 text-xs border border-teal-300 rounded-lg font-mono bg-white"
+                  />
+                  <span className="text-[11px] text-slate-500">ຫາ</span>
+                  <input
+                    type="date"
+                    value={historyDateTo}
+                    onChange={(e) => setHistoryDateTo(e.target.value)}
+                    className="px-2 py-1 text-xs border border-teal-300 rounded-lg font-mono bg-white"
+                  />
+                </div>
+              )}
+            </div>
           </div>
 
           {(showHistoryList ||
             searchQuery.trim() !== '' ||
             statusFilter === 'checked_out' ||
             statusFilter === 'cancelled') && (
+            historyListBookings.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-500 space-y-2">
+                <div>ບໍ່ມີປະຫວັດລາຍການໃນຊ່ວງເວລາທີ່ເລືອກ</div>
+                {historyPeriodMode !== 'all' && allHistoryCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setHistoryPeriodMode('all')}
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-semibold hover:bg-teal-800 cursor-pointer"
+                  >
+                    ເບິ່ງປະຫວັດທັງໝົດ ({allHistoryCount})
+                  </button>
+                )}
+              </div>
+            ) : (
             <div className="overflow-x-auto max-h-96 overflow-y-auto">
               <table className="w-full text-xs">
                 <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 z-10">
@@ -2115,41 +2273,57 @@ export function BookingsView({
                               <Edit3 className="w-3 h-3" />
                               <span>ແກ້ໄຂ</span>
                             </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={async () => {
-                                if (bk.checkInDate !== today) {
-                                  setEarlyCheckInTarget(bk);
-                                  return;
-                                }
-                                setBusy(true);
-                                setActionError(null);
-                                try {
-                                  await checkInBooking(bk);
-                                } catch (err) {
-                                  setActionError(formatActionError(err));
-                                } finally {
-                                  setBusy(false);
-                                }
-                              }}
-                              className="px-2 py-1 bg-sky-700 text-white rounded hover:bg-sky-800 cursor-pointer text-[11px] font-medium"
-                              title="ເປີດ Check-In ຄືນ / Check-In ນຳຫຼັງ"
-                            >
-                              Check-In
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActionError(null);
-                                setCheckoutTarget(bk);
-                                setSettleAmount(Math.max(0, bk.totalAmount - bk.paidAmount));
-                              }}
-                              className="px-2 py-1 bg-teal-700 text-white rounded hover:bg-teal-800 cursor-pointer text-[11px] font-medium"
-                              title="Check-Out / ຊຳລະເງິນເພີ່ມ"
-                            >
-                              Check-Out
-                            </button>
+                            {bk.status === 'checked_out' && balance > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActionError(null);
+                                  setDebtSettleBooking(bk);
+                                  setDebtSettleAmount(balance);
+                                  setDebtSettleMethod('cash');
+                                  setDebtSettleNote('');
+                                }}
+                                className="px-2 py-1 bg-rose-600 text-white rounded hover:bg-rose-700 cursor-pointer text-[11px] font-bold"
+                                title="ຮັບຊຳລະໜີ້ຄ້າງ (ໂດຍບໍ່ກະທົບສະຖານະຫ້ອງ)"
+                              >
+                                ຊຳລະໜີ້ຄ້າງ
+                              </button>
+                            )}
+                            {bk.status !== 'checked_out' && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={async () => {
+                                    if (bk.checkInDate !== today) {
+                                      setEarlyCheckInTarget(bk);
+                                      return;
+                                    }
+                                    setBusy(true);
+                                    setActionError(null);
+                                    try {
+                                      await checkInBooking(bk);
+                                    } catch (err) {
+                                      setActionError(formatActionError(err));
+                                    } finally {
+                                      setBusy(false);
+                                    }
+                                  }}
+                                  className="px-2 py-1 bg-sky-700 text-white rounded hover:bg-sky-800 cursor-pointer text-[11px] font-medium"
+                                  title="ເປີດ Check-In ຄືນ / Check-In ນຳຫຼັງ"
+                                >
+                                  Check-In
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openCheckoutModal(bk)}
+                                  className="px-2 py-1 bg-teal-700 text-white rounded hover:bg-teal-800 cursor-pointer text-[11px] font-medium"
+                                  title="Check-Out / ຊຳລະເງິນເພີ່ມ"
+                                >
+                                  Check-Out
+                                </button>
+                              </>
+                            )}
                             {(bk.status !== 'cancelled' || bk.paidAmount > 0) && (
                               <button
                                 type="button"
@@ -2169,6 +2343,7 @@ export function BookingsView({
                 </tbody>
               </table>
             </div>
+            )
           )}
         </div>
       )}
@@ -3236,31 +3411,71 @@ export function BookingsView({
                   ໝາຍເຫດ: ເວລາກົດຢືນຢັນ Check-Out ລະບົບຈະແຍກຍອດຄ່າອາຫານ ({formatMoney(mealAmt, currency)}) ເຂົ້າໝວດ &quot;ອາຫານເຊົ້າ &amp; ຫ້ອງອາຫານ&quot; ໂດຍບໍ່ປົນກັບຄ່າຫ້ອງພັກ.
                 </div>
               )}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">ຮັບເງິນເພີ່ມ</label>
-                  <FormattedNumberInput
-                    min={0}
-                    allowDecimal={currency === 'USD'}
-                    value={settleAmount}
-                    onChange={setSettleAmount}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono tabular-nums"
-                  />
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="text-xs font-medium text-slate-700">ເລືອກການຊຳລະຕອນ Check-Out:</span>
+                  {remainingDue > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setSettleAmount(remainingDue)}
+                        className={`px-2.5 py-1 text-[11px] font-bold rounded-lg border cursor-pointer ${
+                          settleAmount === remainingDue
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                        }`}
+                      >
+                        ຊຳລະຄົບ ({formatMoney(remainingDue, currency)})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSettleAmount(0)}
+                        className={`px-2.5 py-1 text-[11px] font-bold rounded-lg border cursor-pointer ${
+                          settleAmount === 0
+                            ? 'bg-rose-600 text-white border-rose-600'
+                            : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
+                        }`}
+                      >
+                        ຕິດໜີ້ຄ່າຫ້ອງໄວ້ກ່ອນ (ຈ່າຍນຳຫຼັງ)
+                      </button>
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">ຊ່ອງທາງຊຳລະ</label>
-                  <select
-                    value={settleMethod}
-                    onChange={(e) => setSettleMethod(e.target.value as PaymentMethod)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-                  >
-                    {Object.entries(PAYMENT_METHOD_LABELS).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
-                  </select>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">ຮັບເງິນເພີ່ມ</label>
+                    <FormattedNumberInput
+                      min={0}
+                      allowDecimal={currency === 'USD'}
+                      value={settleAmount}
+                      onChange={setSettleAmount}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">ຊ່ອງທາງຊຳລະ</label>
+                    <select
+                      value={settleMethod}
+                      onChange={(e) => setSettleMethod(e.target.value as PaymentMethod)}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                    >
+                      {Object.entries(PAYMENT_METHOD_LABELS).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
+                {remainingDue > settleAmount && (
+                  <div className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-[11px] text-rose-900 leading-relaxed">
+                    <strong>ໂໝດຕິດໜີ້ຄ່າຫ້ອງໄວ້ກ່ອນ:</strong> ຫ້ອງ {checkoutTarget.roomNumber} ຈະເຊັກອອກ &amp; ວ່າງໃຫ້ແຂກໃໝ່ເຂົ້າພັກໄດ້ທັນທີ, ສ່ວນຍອດຄ້າງ{' '}
+                    <strong className="font-mono">
+                      {formatMoney(Math.max(0, remainingDue - settleAmount), currency)}
+                    </strong>{' '}
+                    ຈະຖືກບັນທຶກເປັນໜີ້ຄ້າງຊຳລະເພື່ອເກັບນຳຫຼັງ.
+                  </div>
+                )}
               </div>
               <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                 <input
@@ -4163,13 +4378,15 @@ export function BookingsView({
                   </span>
                   <span className={finalRemaining > 0 ? 'text-rose-700' : 'text-emerald-800'}>
                     {finalRemaining > 0
-                      ? `ຄົງເຫຼືອ ${formatMoney(finalRemaining, currency)}`
+                      ? `ຕິດໜີ້ຄ້າງ ${formatMoney(finalRemaining, currency)} (ຈ່າຍນຳຫຼັງ)`
                       : 'ຊຳລະຄົບແລ້ວ ✓'}
                   </span>
                 </div>
               </div>
               <p className="text-[11px] text-slate-600 leading-relaxed">
-                ເມື່ອກົດຢືນຢັນ ລະບົບຈະບັນທຶກການຮັບເງິນເຂົ້າບັນຊີ, ປ່ຽນສະຖານະໜ້າຈໍລູກຄ້າເປັນ &quot;ຊຳລະຄົບແລ້ວ&quot; ແລະ ອອກໃບບິນສຸດທ້າຍທັນທີ.
+                {finalRemaining > 0
+                  ? `ເມື່ອກົດຢືນຢັນ ລະບົບຈະ Check-Out ຫ້ອງ ${checkoutTarget.roomNumber} ໃຫ້ວ່າງພ້ອມຮັບແຂກໃໝ່ທັນທີ ແລະ ບັນທຶກຍອດຕິດໜີ້ຄ້າງ ${formatMoney(finalRemaining, currency)} ໄວ້ໃນລາຍການຕິດໜີ້.`
+                  : 'ເມື່ອກົດຢືນຢັນ ລະບົບຈະບັນທຶກການຮັບເງິນເຂົ້າບັນຊີ, ປ່ຽນສະຖານະໜ້າຈໍລູກຄ້າເປັນ "ຊຳລະຄົບແລ້ວ" ແລະ ອອກໃບບິນສຸດທ້າຍທັນທີ.'}
               </p>
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
@@ -4303,6 +4520,127 @@ export function BookingsView({
         currency={currency}
         hotelSettings={hotelSettings}
       />
+
+      {/* Modal: Settle Debt on Checked-Out Booking (Without Altering Room Status) */}
+      <DraggableModal
+        open={Boolean(debtSettleBooking)}
+        onClose={() => {
+          if (!busy) setDebtSettleBooking(null);
+        }}
+        title={
+          debtSettleBooking
+            ? `ຮັບຊຳລະໜີ້ຄ້າງ · ຫ້ອງ ${debtSettleBooking.roomNumber} (${debtSettleBooking.guestName})`
+            : 'ຮັບຊຳລະໜີ້ຄ້າງ'
+        }
+        icon={<CheckCircle2 className="w-5 h-5 text-rose-600" />}
+        maxWidthClass="max-w-md"
+        zIndexClass="z-[75]"
+      >
+        {debtSettleBooking && (() => {
+          const remDebt = Math.max(0, debtSettleBooking.totalAmount - debtSettleBooking.paidAmount);
+          return (
+            <div className="p-5 space-y-4 text-xs">
+              <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 flex items-center justify-between">
+                <span className="font-semibold text-rose-900">ຍອດໜີ້ຄົງເຫຼືອ:</span>
+                <span className="text-base font-mono font-extrabold text-rose-700 tabular-nums">
+                  {formatMoney(remDebt, currency)}
+                </span>
+              </div>
+
+              {actionError && (
+                <div className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-rose-800 font-semibold">
+                  {actionError}
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="font-bold text-slate-700">ຈຳນວນເງິນທີ່ຮັບຊຳລະ</label>
+                  <button
+                    type="button"
+                    onClick={() => setDebtSettleAmount(remDebt)}
+                    className="text-[11px] font-bold text-teal-700 hover:underline cursor-pointer"
+                  >
+                    ຈ່າຍຄົບ ({formatMoney(remDebt, currency)})
+                  </button>
+                </div>
+                <FormattedNumberInput
+                  min={0}
+                  allowDecimal={currency === 'USD'}
+                  value={debtSettleAmount}
+                  onChange={setDebtSettleAmount}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-sm font-bold text-slate-900"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">ຊ່ອງທາງຮັບເງິນ</label>
+                <select
+                  value={debtSettleMethod}
+                  onChange={(e) => setDebtSettleMethod(e.target.value as PaymentMethod)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold"
+                >
+                  {Object.entries(PAYMENT_METHOD_LABELS).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">ໝາຍເຫດ (ຖ້າມີ)</label>
+                <input
+                  type="text"
+                  value={debtSettleNote}
+                  onChange={(e) => setDebtSettleNote(e.target.value)}
+                  placeholder="ເຊັ່ນ: ລູກຄ້າໂອນມາຊຳລະໜີ້ຄ້າງ..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setDebtSettleBooking(null)}
+                  className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold cursor-pointer"
+                >
+                  ຍົກເລີກ
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || debtSettleAmount <= 0}
+                  onClick={async () => {
+                    setBusy(true);
+                    setActionError(null);
+                    try {
+                      await settleBookingDebtPayment({
+                        booking: debtSettleBooking,
+                        paymentAmount: Math.min(debtSettleAmount, remDebt),
+                        paymentMethod: debtSettleMethod,
+                        note: debtSettleNote,
+                        uid,
+                        userName,
+                        staffUids,
+                      });
+                      setDebtSettleBooking(null);
+                    } catch (err) {
+                      setActionError(formatActionError(err));
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{busy ? 'ກຳລັງບັນທຶກ...' : 'ຢືນຢັນຮັບຊຳລະໜີ້'}</span>
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+      </DraggableModal>
     </div>
   );
 }

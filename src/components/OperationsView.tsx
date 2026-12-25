@@ -1533,7 +1533,7 @@ export function OperationsView({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-semibold text-slate-900">
+          <h2 className="text-xl font-bold text-slate-900">
             {lockedKind === 'dining_breakfast'
               ? 'ອາຫານ & ງານລ້ຽງ'
               : lockedKind === 'meeting_rental'
@@ -1556,7 +1556,7 @@ export function OperationsView({
         <button
           type="button"
           onClick={() => openCreateModal(activeKind)}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-teal-700 text-white text-xs font-semibold rounded-xl hover:bg-teal-800 cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#0B4D45] text-white text-xs font-semibold rounded-xl hover:bg-[#083832] cursor-pointer shadow-xs"
         >
           <Plus className="w-4 h-4" />
           <span>
@@ -1582,45 +1582,45 @@ export function OperationsView({
         </div>
       )}
 
-      {/* Focused Soft-Gradient KPI Summary Cards */}
+      {/* Focused Clear-Gradient KPI Summary Cards */}
       {lockedKind === 'dining_breakfast' ? (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50/90 via-white to-yellow-50/80 p-4">
-            <div className="flex items-center justify-between text-xs text-amber-900/80 mb-1.5">
+          <div className="rounded-xl border border-amber-300 bg-gradient-to-br from-amber-100 via-yellow-50 to-orange-100 p-4 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-bold text-amber-950 mb-1.5">
               <span>ກິນອາຫານແລ້ວມື້ນີ້</span>
-              <Coffee className="w-4 h-4 text-amber-600" />
+              <Coffee className="w-4 h-4 text-amber-700" />
             </div>
             <div className="text-lg font-bold font-mono text-slate-900 tabular-nums">
               {summary.servedTodayLogs} ຄັ້ງ ({activeDiningBookings.length} ຫ້ອງພັກ)
             </div>
-            <div className="text-[11px] text-slate-600 mt-1">
+            <div className="text-[11px] text-amber-900/80 mt-1">
               ລໍຖ້າເສີບ: ເຊົ້າ {kitchenHeadcounts.bGuests} · ສວຍ {kitchenHeadcounts.lGuests} · ແລງ{' '}
               {kitchenHeadcounts.dGuests} ຄົນ
             </div>
           </div>
 
-          <div className="rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50/90 via-white to-sky-50/70 p-4">
-            <div className="flex items-center justify-between text-xs text-emerald-900/80 mb-1.5">
+          <div className="rounded-xl border border-emerald-300 bg-gradient-to-br from-emerald-100 via-teal-50 to-sky-100 p-4 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-bold text-emerald-950 mb-1.5">
               <span>ລາຍຮັບຫ້ອງອາຫານ &amp; ງານລ້ຽງມື້ນີ້</span>
-              <UtensilsCrossed className="w-4 h-4 text-emerald-600" />
+              <UtensilsCrossed className="w-4 h-4 text-emerald-700" />
             </div>
-            <div className="text-lg font-bold font-mono text-emerald-800 tabular-nums">
+            <div className="text-lg font-bold font-mono text-emerald-900 tabular-nums">
               {formatMoney(summary.diningIncomeToday, currency)}
             </div>
-            <div className="text-[11px] text-slate-600 mt-1">
+            <div className="text-[11px] text-emerald-900/80 mt-1">
               ຄ່າອາຫານຫ້ອງພັກຈະຄິດໄລ່ລວມຕອນ Check-Out
             </div>
           </div>
 
-          <div className="rounded-xl border border-rose-200 bg-gradient-to-br from-rose-50/80 via-white to-amber-50/70 p-4">
-            <div className="flex items-center justify-between text-xs text-rose-900/80 mb-1.5">
+          <div className="rounded-xl border border-rose-300 bg-gradient-to-br from-rose-100 via-pink-50 to-orange-100 p-4 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-bold text-rose-950 mb-1.5">
               <span>ງານລ້ຽງ &amp; ຈັດງານສະເພາະ</span>
-              <PartyPopper className="w-4 h-4 text-rose-600" />
+              <PartyPopper className="w-4 h-4 text-rose-700" />
             </div>
             <div className="text-lg font-bold font-mono text-slate-900 tabular-nums">
               {summary.diningActive} ລາຍການກຳລັງດຳເນີນ
             </div>
-            <div className="text-[11px] text-emerald-800 font-mono mt-1 tabular-nums flex flex-wrap items-center gap-x-2">
+            <div className="text-[11px] text-emerald-900 font-mono mt-1 tabular-nums flex flex-wrap items-center gap-x-2">
               <span>ລາຍຮັບລວມ {formatMoney(summary.diningTotalIncome, currency)}</span>
               {summary.diningUnpaidDue > 0 && (
                 <span className="text-rose-700 font-sans font-bold">
@@ -1632,28 +1632,28 @@ export function OperationsView({
         </div>
       ) : lockedKind === 'meeting_rental' ? (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="rounded-xl border border-teal-200 bg-gradient-to-br from-teal-50/90 via-white to-emerald-50/80 p-4">
-            <div className="flex items-center justify-between text-xs text-teal-900/80 mb-1.5">
+          <div className="rounded-xl border border-sky-300 bg-gradient-to-br from-sky-100 via-blue-50 to-indigo-100 p-4 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-bold text-sky-950 mb-1.5">
               <span>ຫ້ອງປະຊຸມ &amp; ການເຊົ່າ</span>
-              <Building2 className="w-4 h-4 text-teal-700" />
+              <Building2 className="w-4 h-4 text-sky-700" />
             </div>
             <div className="text-lg font-bold font-mono text-slate-900 tabular-nums">
               {summary.meetingActive} ລາຍການກຳລັງດຳເນີນ
             </div>
-            <div className="text-[11px] text-slate-600 mt-1">
+            <div className="text-[11px] text-sky-900/80 mt-1">
               ລາຍການຈອງ ແລະ ກຳລັງດຳເນີນງານ
             </div>
           </div>
 
-          <div className="rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50/90 via-white to-sky-50/70 p-4">
-            <div className="flex items-center justify-between text-xs text-emerald-900/80 mb-1.5">
+          <div className="rounded-xl border border-emerald-300 bg-gradient-to-br from-emerald-100 via-teal-50 to-cyan-100 p-4 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-bold text-emerald-950 mb-1.5">
               <span>ລາຍຮັບຫ້ອງປະຊຸມລວມ</span>
-              <Wallet className="w-4 h-4 text-emerald-600" />
+              <Wallet className="w-4 h-4 text-emerald-700" />
             </div>
-            <div className="text-lg font-bold font-mono text-emerald-800 tabular-nums">
+            <div className="text-lg font-bold font-mono text-emerald-900 tabular-nums">
               {formatMoney(summary.meetingIncome, currency)}
             </div>
-            <div className="text-[11px] text-slate-600 mt-1">
+            <div className="text-[11px] text-emerald-900/80 mt-1">
               {summary.meetingUnpaidDue > 0 ? (
                 <span className="text-rose-700 font-semibold">
                   {summary.meetingUnpaidDue} ລາຍການຮອດມື້ຊຳລະ / ຄ້າງຈ່າຍ
@@ -1664,56 +1664,56 @@ export function OperationsView({
             </div>
           </div>
 
-          <div className="rounded-xl border border-fuchsia-200 bg-gradient-to-br from-fuchsia-50/90 via-white to-purple-50/80 p-4">
-            <div className="flex items-center justify-between text-xs text-fuchsia-900/80 mb-1.5">
+          <div className="rounded-xl border border-fuchsia-300 bg-gradient-to-br from-fuchsia-100 via-purple-50 to-violet-100 p-4 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-bold text-fuchsia-950 mb-1.5">
               <span>ຄຳຂໍຈອງອອນລາຍ</span>
-              <Globe className="w-4 h-4 text-fuchsia-600" />
+              <Globe className="w-4 h-4 text-fuchsia-700" />
             </div>
             <div className="text-lg font-bold font-mono text-fuchsia-950 tabular-nums">
               {pendingOnlineMeetings.length} ຄຳຂໍລໍຖ້າຢືນຢັນ
             </div>
-            <div className="text-[11px] text-slate-600 mt-1">
+            <div className="text-[11px] text-fuchsia-900/80 mt-1">
               ກວດສອບ ແລະ ກົດຢືນຢັນເພື່ອອອກບິນຈອງ
             </div>
           </div>
         </div>
       ) : lockedKind === 'maintenance' ? (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50/90 via-white to-orange-50/80 p-4">
-            <div className="flex items-center justify-between text-xs text-amber-900/80 mb-1.5">
+          <div className="rounded-xl border border-amber-300 bg-gradient-to-br from-amber-100 via-yellow-50 to-orange-100 p-4 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-bold text-amber-950 mb-1.5">
               <span>ງານບູລະນະ &amp; ສ້ອມແປງຄ້າງ</span>
-              <Wrench className="w-4 h-4 text-amber-600" />
+              <Wrench className="w-4 h-4 text-amber-700" />
             </div>
             <div className="text-lg font-bold font-mono text-slate-900 tabular-nums">
               {summary.openMaint} ງານຄ້າງ
             </div>
-            <div className="text-[11px] text-slate-600 mt-1">
+            <div className="text-[11px] text-amber-900/80 mt-1">
               ລໍຖ້າສ້ອມແປງ ຫຼື ກຳລັງດຳເນີນການ
             </div>
           </div>
 
-          <div className="rounded-xl border border-rose-200 bg-gradient-to-br from-rose-50/90 via-white to-red-50/70 p-4">
-            <div className="flex items-center justify-between text-xs text-rose-900/80 mb-1.5">
+          <div className="rounded-xl border border-rose-300 bg-gradient-to-br from-rose-100 via-red-50 to-pink-100 p-4 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-bold text-rose-950 mb-1.5">
               <span>ຮອດກຳນົດມື້ສຳເລັດ</span>
-              <Bell className="w-4 h-4 text-rose-600" />
+              <Bell className="w-4 h-4 text-rose-700" />
             </div>
             <div className="text-lg font-bold font-mono text-rose-800 tabular-nums">
               {summary.maintDueToday} ງານ
             </div>
-            <div className="text-[11px] text-slate-600 mt-1">
+            <div className="text-[11px] text-rose-900/80 mt-1">
               ກົດ &quot;ສຳເລັດ&quot; ເມື່ອສ້ອມແປງແລ້ວ
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-gradient-to-br from-slate-50 via-white to-rose-50/50 p-4">
-            <div className="flex items-center justify-between text-xs text-slate-700 mb-1.5">
+          <div className="rounded-xl border border-cyan-300 bg-gradient-to-br from-cyan-100 via-slate-50 to-teal-100 p-4 shadow-sm">
+            <div className="flex items-center justify-between text-xs font-bold text-cyan-950 mb-1.5">
               <span>ຄ່າໃຊ້ຈ່າຍບູລະນະລວມ</span>
-              <Wallet className="w-4 h-4 text-rose-600" />
+              <Wallet className="w-4 h-4 text-cyan-800" />
             </div>
-            <div className="text-lg font-bold font-mono text-rose-700 tabular-nums">
+            <div className="text-lg font-bold font-mono text-rose-800 tabular-nums">
               {formatMoney(summary.maintCost, currency)}
             </div>
-            <div className="text-[11px] text-slate-600 mt-1">
+            <div className="text-[11px] text-cyan-900/80 mt-1">
               ລວມຄ່າອຸປະກອນ ແລະ ຄ່າຊ່າງທັງໝົດ
             </div>
           </div>

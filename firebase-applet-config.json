@@ -1,12 +1,12 @@
 {
-  "projectId": "xayxana-hotel-sonelay-ltd",
-  "appId": "1:758534803511:web:9978fd7265382e79d06fb2",
-  "apiKey": "AIzaSyCUNn-rDU-0nSGPSAj1-xXj-03vkbL5b8Y",
-  "authDomain": "xayxana-hotel-sonelay-ltd.firebaseapp.com",
-  "firestoreDatabaseId": "(default)",
-  "storageBucket": "xayxana-hotel-sonelay-ltd.firebasestorage.app",
-  "messagingSenderId": "758534803511",
+  "projectId": "gen-lang-client-0401860643",
+  "appId": "1:12213336049:web:e54c8feea262821df8f650",
+  "apiKey": "AIzaSyDh-HxQNPRRIfkyG2z28RDWe5HYGPZiaLw",
+  "authDomain": "gen-lang-client-0401860643.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-xayxanahotelltd-9251c600-845c-4687-b465-799364a3c090",
+  "storageBucket": "gen-lang-client-0401860643.firebasestorage.app",
+  "messagingSenderId": "12213336049",
   "measurementId": "",
-  "oAuthClientId": "",
+  "oAuthClientId": "12213336049-hapvt2br32g0krr7k8lj7ujlvf0ei9rh.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

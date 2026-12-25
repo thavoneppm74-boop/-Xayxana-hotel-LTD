@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Film,
   HelpCircle,
+  Home,
   Maximize2,
   Monitor,
   Plus,
@@ -34,7 +35,11 @@ import {
   type MealLog,
   type PaymentMethod,
 } from '../types/hotel';
-import { addExtraChargeToBooking, createTransaction } from '../lib/hotelService';
+import {
+  addExtraChargeToBooking,
+  createHotelOperationWithSync,
+  createTransaction,
+} from '../lib/hotelService';
 import {
   clearCustomerDisplayBill,
   getDisplayScreenUrl,
@@ -95,6 +100,8 @@ interface CustomerBillingHubModalProps {
   staffUids: string[];
   activeBuildingId?: string;
   onGoToBookings?: () => void;
+  onGoToRooms?: (booking?: Booking) => void;
+  onGoToHomeLauncher?: () => void;
 }
 
 type HubTab = 'minimart' | 'checkout' | 'screens' | 'guide';
@@ -111,6 +118,8 @@ export function CustomerBillingHubModal({
   staffUids,
   activeBuildingId,
   onGoToBookings,
+  onGoToRooms,
+  onGoToHomeLauncher,
 }: CustomerBillingHubModalProps) {
   const [activeTab, setActiveTab] = useState<HubTab>('minimart');
 
@@ -119,7 +128,9 @@ export function CustomerBillingHubModal({
   const [customerType, setCustomerType] = useState<'guest' | 'walkin'>('walkin');
   const [selectedBookingId, setSelectedBookingId] = useState('');
   const [walkinName, setWalkinName] = useState('ລູກຄ້າພາຍນອກ');
-  const [settlementMode, setSettlementMode] = useState<'pay_now' | 'charge_to_room'>('pay_now');
+  const [settlementMode, setSettlementMode] = useState<'pay_now' | 'charge_to_room' | 'credit_debt'>('pay_now');
+  const [debtPhone, setDebtPhone] = useState('');
+  const [debtNotes, setDebtNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [discount, setDiscount] = useState(0);
   const [cart, setCart] = useState<CustomerDisplayMinibarItem[]>([]);
@@ -199,6 +210,8 @@ export function CustomerBillingHubModal({
     setFeedback(null);
     setScreen2ManuallyCleared(false);
     setEnlargedQr(null);
+    setDebtPhone('');
+    setDebtNotes('');
   }, [open]);
 
   useEffect(() => {
@@ -400,6 +413,10 @@ export function CustomerBillingHubModal({
       setFeedback({ type: 'err', text: 'ກະລຸນາເລືອກຫ້ອງພັກຂອງແຂກ.' });
       return;
     }
+    if (settlementMode === 'credit_debt' && customerType === 'walkin' && !walkinName.trim()) {
+      setFeedback({ type: 'err', text: 'ກະລຸນາປ້ອນຊື່ຜູ້ຕິດໜີ້ກ່ອນບັນທຶກຕິດໜີ້.' });
+      return;
+    }
     if (totalAmount <= 0) {
       setFeedback({ type: 'err', text: 'ຍອດລວມຕ້ອງຫຼາຍກວ່າ 0.' });
       return;
@@ -418,13 +435,46 @@ export function CustomerBillingHubModal({
     setFeedback(null);
     const itemsSummary = cart.map((i) => `${i.name} ×${i.qty}`).join(', ');
     const chargeToRoom = customerType === 'guest' && settlementMode === 'charge_to_room';
+    const isCreditDebt = settlementMode === 'credit_debt';
     const guestDisplayName =
       customerType === 'guest'
         ? selectedBooking?.guestName || 'ແຂກພາຍໃນ'
         : walkinName.trim() || 'ລູກຄ້າພາຍນອກ';
 
     try {
-      if (customerType === 'guest' && selectedBooking) {
+      if (isCreditDebt) {
+        const refRoom = customerType === 'guest' && selectedBooking ? selectedBooking.roomNumber : 'ພາຍນອກ';
+        const phoneToSave =
+          debtPhone.trim() ||
+          (customerType === 'guest' ? selectedBooking?.guestPhone || '' : '');
+        const debtNote =
+          debtNotes.trim() ||
+          (customerType === 'guest' && selectedBooking
+            ? `ຕິດໜີ້ມິນິມາກ (${selectedBooking.bookingCode})`
+            : 'ຕິດໜີ້ມິນິມາກ');
+        await createHotelOperationWithSync({
+          kind: 'minimart_debt',
+          title: `${saleCode}: ${itemsSummary}`,
+          locationOrRoom: refRoom,
+          date: getTodayISO(),
+          days: 1,
+          timeSlot: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+          customerOrAssignee: guestDisplayName,
+          customerPhone: phoneToSave,
+          guestsCount: cart.reduce((sum, i) => sum + i.qty, 0),
+          amount: totalAmount,
+          paidAmount: 0,
+          paymentMethod,
+          status: 'pending',
+          recordToLedger: false,
+          buildingId:
+            activeBuildingId && activeBuildingId !== 'all' ? activeBuildingId : undefined,
+          notes: debtNote,
+          uid,
+          userName,
+          staffUids,
+        });
+      } else if (customerType === 'guest' && selectedBooking) {
         await addExtraChargeToBooking({
           booking: selectedBooking,
           chargeAmount: totalAmount,
@@ -458,6 +508,12 @@ export function CustomerBillingHubModal({
         });
       }
 
+      const nextDisplayStatus = isCreditDebt
+        ? 'credit_debt'
+        : chargeToRoom
+        ? 'charged_to_room'
+        : 'paid';
+
       const syncRes = await publishCustomerDisplayMinibar({
         currency,
         hotelSettings,
@@ -470,15 +526,17 @@ export function CustomerBillingHubModal({
           subtotal,
           discount: safeDiscount,
           totalAmount,
-          paidAmount: chargeToRoom ? 0 : totalAmount,
+          paidAmount: chargeToRoom || isCreditDebt ? 0 : totalAmount,
           paymentMethod,
-          status: chargeToRoom ? 'charged_to_room' : 'paid',
+          status: nextDisplayStatus,
         },
       });
       setScreen2CloudOk(syncRes.cloudSynced);
       if (syncRes.needsRulesDeploy) setNeedsRulesHint(true);
       setScreen2LiveLabel(
-        chargeToRoom
+        isCreditDebt
+          ? `ບິນມິນິມາກ ➔ ບັນທຶກຕິດໜີ້ (${guestDisplayName} · ${formatMoney(totalAmount, currency)})`
+          : chargeToRoom
           ? `ບິນມິນິມາກ ➔ ລົງບິນຫ້ອງ ${selectedBooking?.roomNumber || ''} ແລ້ວ ✓`
           : `ບິນມິນິມາກ (${formatMoney(totalAmount, currency)}) ຊຳລະແລ້ວ ✓`
       );
@@ -491,7 +549,9 @@ export function CustomerBillingHubModal({
         subtotal,
         discount: safeDiscount,
         totalAmount,
-        statusLabel: chargeToRoom
+        statusLabel: isCreditDebt
+          ? 'ບັນທຶກຕິດໜີ້ (ລໍຖ້າຊຳລະນຳຫຼັງ)'
+          : chargeToRoom
           ? `ລົງບິນຫ້ອງ ${selectedBooking?.roomNumber || ''} ແລ້ວ`
           : `ຊຳລະແລ້ວ (${PAYMENT_METHOD_LABELS[paymentMethod]})`,
         dateLabel: new Date().toLocaleString('lo-LA'),
@@ -499,12 +559,16 @@ export function CustomerBillingHubModal({
 
       setFeedback({
         type: 'ok',
-        text: chargeToRoom
+        text: isCreditDebt
+          ? `ບັນທຶກຕິດໜີ້ມິນິມາກ (${guestDisplayName} · ${formatMoney(totalAmount, currency)}) ສຳເລັດ! ຈະລົງບັນຊີລາຍຮັບເມື່ອຮັບຊຳລະໜີ້.`
+          : chargeToRoom
           ? `ລົງບິນມິນິມາກເຂົ້າຫ້ອງ ${selectedBooking?.roomNumber} ແລະ ສະແດງເທິງຈໍທີ 2 ສຳເລັດ!`
           : `ບັນທຶກການຂາຍມິນິມາກ (${formatMoney(totalAmount, currency)}) ແລະ ສະແດງເທິງຈໍທີ 2 ສຳເລັດ!`,
       });
       setCart([]);
       setDiscount(0);
+      setDebtPhone('');
+      setDebtNotes('');
       setSaleCode(`MM-${Date.now().toString().slice(-6)}`);
     } catch (err) {
       setFeedback({
@@ -723,6 +787,18 @@ export function CustomerBillingHubModal({
               <span>ວິທີຕໍ່ຈໍ</span>
             </button>
           </div>
+          {onGoToHomeLauncher && (
+            <button
+              type="button"
+              data-license-allow="true"
+              onClick={onGoToHomeLauncher}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs font-bold transition-colors cursor-pointer shrink-0 shadow-2xs"
+              title="ກັບໄປໜ້າຫຼັກ (ບັອກເມນູ)"
+            >
+              <Home className="w-3.5 h-3.5 text-amber-700" />
+              <span>ໜ້າຫຼັກ</span>
+            </button>
+          )}
         </div>
 
         {feedback && (
@@ -750,81 +826,134 @@ export function CustomerBillingHubModal({
         {activeTab === 'minimart' && (
           <div className="space-y-3.5">
             {/* Customer Type Selector */}
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end bg-slate-50 p-3 rounded-2xl border border-slate-200">
-              <div className="md:col-span-5 space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">ປະເພດລູກຄ້າ</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCustomerType('walkin')}
-                    className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
-                      customerType === 'walkin'
-                        ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Users className="w-3.5 h-3.5" />
-                    <span>ລູກຄ້າພາຍນອກ</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCustomerType('guest')}
-                    className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
-                      customerType === 'guest'
-                        ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    <UserCheck className="w-3.5 h-3.5" />
-                    <span>ແຂກພັກພາຍໃນ</span>
-                  </button>
+            <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 space-y-2.5">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                <div className="md:col-span-4 space-y-1.5">
+                  <label className="text-xs font-bold text-slate-700">ປະເພດລູກຄ້າ</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCustomerType('walkin')}
+                      className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                        customerType === 'walkin'
+                          ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                      <span>ລູກຄ້າພາຍນອກ</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCustomerType('guest')}
+                      className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                        customerType === 'guest'
+                          ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <UserCheck className="w-3.5 h-3.5" />
+                      <span>ແຂກພັກພາຍໃນ</span>
+                    </button>
+                  </div>
                 </div>
+
+                {customerType === 'guest' ? (
+                  <div className="md:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-700">ເລືອກຫ້ອງແຂກທີ່ກຳລັງພັກ</label>
+                      <select
+                        value={selectedBookingId}
+                        onChange={(e) => setSelectedBookingId(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900"
+                      >
+                        {checkedInBookings.length === 0 ? (
+                          <option value="">ບໍ່ມີຫ້ອງທີ່ກຳລັງເຂົ້າພັກ</option>
+                        ) : (
+                          checkedInBookings.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              ຫ້ອງ {b.roomNumber} — {b.guestName}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-700">ຮູບແບບການຄິດໄລ່</label>
+                      <select
+                        value={settlementMode}
+                        onChange={(e) =>
+                          setSettlementMode(
+                            e.target.value as 'pay_now' | 'charge_to_room' | 'credit_debt'
+                          )
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900"
+                      >
+                        <option value="pay_now">ຊຳລະເງິນທັນທີ</option>
+                        <option value="charge_to_room">ລົງບິນຫ້ອງພັກ (ຈ່າຍຕອນ Check-Out)</option>
+                        <option value="credit_debt">ບັນທຶກຕິດໜີ້ (ຈ່າຍນຳຫຼັງ)</option>
+                      </select>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="md:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-700">
+                        {settlementMode === 'credit_debt'
+                          ? 'ຊື່ຜູ້ຕິດໜີ້ / ລູກຄ້າ *'
+                          : 'ຊື່ລູກຄ້າ (ບໍ່ບັງຄັບ)'}
+                      </label>
+                      <input
+                        type="text"
+                        value={walkinName}
+                        onChange={(e) => setWalkinName(e.target.value)}
+                        placeholder={
+                          settlementMode === 'credit_debt'
+                            ? 'ລະບຸຊື່ຜູ້ຕິດໜີ້...'
+                            : 'ລູກຄ້າພາຍນອກ'
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-900"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-700">ຮູບແບບການຊຳລະ</label>
+                      <select
+                        value={settlementMode}
+                        onChange={(e) =>
+                          setSettlementMode(e.target.value as 'pay_now' | 'credit_debt')
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900"
+                      >
+                        <option value="pay_now">ຊຳລະເງິນທັນທີ</option>
+                        <option value="credit_debt">ບັນທຶກຕິດໜີ້ (ຈ່າຍນຳຫຼັງ)</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {customerType === 'guest' ? (
-                <div className="md:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-700">ເລືອກຫ້ອງແຂກທີ່ກຳລັງພັກ</label>
-                    <select
-                      value={selectedBookingId}
-                      onChange={(e) => setSelectedBookingId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900"
-                    >
-                      {checkedInBookings.length === 0 ? (
-                        <option value="">ບໍ່ມີຫ້ອງທີ່ກຳລັງເຂົ້າພັກ</option>
-                      ) : (
-                        checkedInBookings.map((b) => (
-                          <option key={b.id} value={b.id}>
-                            ຫ້ອງ {b.roomNumber} — {b.guestName}
-                          </option>
-                        ))
-                      )}
-                    </select>
+              {settlementMode === 'credit_debt' && (
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-2 border-t border-rose-200/80 bg-rose-50/70 rounded-xl p-2.5">
+                  <div className="sm:col-span-4 space-y-1">
+                    <label className="text-[11px] font-bold text-rose-900">ເບີໂທຜູ້ຕິດໜີ້ (ຖ້າມີ)</label>
+                    <input
+                      type="text"
+                      value={debtPhone}
+                      onChange={(e) => setDebtPhone(e.target.value)}
+                      placeholder="020 ..."
+                      className="w-full px-3 py-1.5 rounded-xl border border-rose-200 bg-white text-xs font-mono text-slate-900"
+                    />
                   </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-700">ຮູບແບບການຄິດໄລ່</label>
-                    <select
-                      value={settlementMode}
-                      onChange={(e) =>
-                        setSettlementMode(e.target.value as 'pay_now' | 'charge_to_room')
-                      }
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900"
-                    >
-                      <option value="pay_now">ຊຳລະເງິນທັນທີ</option>
-                      <option value="charge_to_room">ລົງບິນຫ້ອງພັກ (ຈ່າຍຕອນ Check-Out)</option>
-                    </select>
+                  <div className="sm:col-span-8 space-y-1">
+                    <label className="text-[11px] font-bold text-rose-900">ໝາຍເຫດການຕິດໜີ້</label>
+                    <input
+                      type="text"
+                      value={debtNotes}
+                      onChange={(e) => setDebtNotes(e.target.value)}
+                      placeholder="ເຊັ່ນ: ຄ້າງຈ່າຍນ້ຳດື່ມ/ຂະໜົມ, ນັດຊຳລະວັນທີ..."
+                      className="w-full px-3 py-1.5 rounded-xl border border-rose-200 bg-white text-xs text-slate-900"
+                    />
                   </div>
-                </div>
-              ) : (
-                <div className="md:col-span-7 space-y-1">
-                  <label className="text-xs font-bold text-slate-700">ຊື່ລູກຄ້າ (ບໍ່ບັງຄັບ)</label>
-                  <input
-                    type="text"
-                    value={walkinName}
-                    onChange={(e) => setWalkinName(e.target.value)}
-                    placeholder="ລູກຄ້າພາຍນອກ"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-900"
-                  />
                 </div>
               )}
             </div>
@@ -997,12 +1126,18 @@ export function CustomerBillingHubModal({
                       type="button"
                       disabled={savingSale || cart.length === 0}
                       onClick={handleRequestConfirmMinimartSale}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white text-xs font-bold shadow-xs cursor-pointer"
+                      className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl disabled:opacity-50 text-white text-xs font-bold shadow-xs cursor-pointer ${
+                        settlementMode === 'credit_debt'
+                          ? 'bg-rose-600 hover:bg-rose-700'
+                          : 'bg-teal-700 hover:bg-teal-800'
+                      }`}
                     >
                       <CreditCard className="w-4 h-4" />
                       <span>
                         {savingSale
                           ? 'ກຳລັງບັນທຶກ...'
+                          : settlementMode === 'credit_debt'
+                          ? 'ບັນທຶກຕິດໜີ້ (ຈ່າຍນຳຫຼັງ)'
                           : customerType === 'guest' && settlementMode === 'charge_to_room'
                           ? 'ຢືນຢັນລົງບິນຫ້ອງ'
                           : 'ຢືນຢັນຊຳລະເງິນ'}
@@ -1087,17 +1222,21 @@ export function CustomerBillingHubModal({
                 ແລະ ເວລາພະນັກງານກົດ <strong>Check-Out</strong> ຢູ່ໜ້າ <em>ຫ້ອງພັກ</em> ຫຼື <em>ການຈອງ</em>,
                 ບິນຫ້ອງນັ້ນກໍ່ຈະເດັ້ງຂຶ້ນຈໍທີ 2 ແບບ Real-time ອັດຕະໂນມັດເຊັ່ນກັນ.
               </div>
-              {onGoToBookings && (
+              {(onGoToRooms || onGoToBookings) && (
                 <button
                   type="button"
                   onClick={() => {
                     onClose();
-                    onGoToBookings();
+                    if (onGoToRooms) {
+                      onGoToRooms();
+                    } else {
+                      onGoToBookings?.();
+                    }
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold cursor-pointer shrink-0"
                 >
                   <Receipt className="w-3.5 h-3.5" />
-                  <span>ໄປໜ້າ Check-Out &amp; ພິມບິນ</span>
+                  <span>ໄປໜ້າ Check-Out &amp; ພິມບິນ (ໜ້າຫ້ອງພັກ)</span>
                 </button>
               )}
             </div>
@@ -1146,18 +1285,38 @@ export function CustomerBillingHubModal({
                           </span>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void handlePushRoomCheckoutBill(bk)}
-                        className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                          isPushed
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-teal-700 hover:bg-teal-800 text-white'
-                        }`}
-                      >
-                        <Monitor className="w-3.5 h-3.5" />
-                        <span>{isPushed ? 'ກຳລັງສະແດງເທິງຈໍ 2 ✓' : 'ສະແດງບິນຫ້ອງນີ້ເທິງຈໍ 2'}</span>
-                      </button>
+                      <div className="space-y-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handlePushRoomCheckoutBill(bk)}
+                          className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                            isPushed
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-teal-700 hover:bg-teal-800 text-white'
+                          }`}
+                        >
+                          <Monitor className="w-3.5 h-3.5" />
+                          <span>{isPushed ? 'ກຳລັງສະແດງເທິງຈໍ 2 ✓' : 'ສະແດງບິນຫ້ອງນີ້ເທິງຈໍ 2'}</span>
+                        </button>
+                        {(onGoToRooms || onGoToBookings) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void handlePushRoomCheckoutBill(bk);
+                              onClose();
+                              if (onGoToRooms) {
+                                onGoToRooms(bk);
+                              } else {
+                                onGoToBookings?.();
+                              }
+                            }}
+                            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 text-xs font-bold cursor-pointer"
+                          >
+                            <Receipt className="w-3.5 h-3.5" />
+                            <span>Check-Out ຫ້ອງນີ້ &amp; ພິມບິນ</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -1466,7 +1625,9 @@ export function CustomerBillingHubModal({
           if (!savingSale) setShowConfirmMinimartPopup(false);
         }}
         title={
-          customerType === 'guest' && settlementMode === 'charge_to_room'
+          settlementMode === 'credit_debt'
+            ? 'ຢືນຢັນການບັນທຶກຕິດໜີ້ (ມິນິມາກ)'
+            : customerType === 'guest' && settlementMode === 'charge_to_room'
             ? 'ຢືນຢັນການລົງບິນຫ້ອງ (ມິນິມາກ)'
             : 'ຢືນຢັນການຮັບເງິນ (ມິນິມາກ)'
         }
@@ -1478,7 +1639,9 @@ export function CustomerBillingHubModal({
       >
         <div className="p-5 space-y-4 text-xs">
           <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-amber-950 font-medium leading-relaxed">
-            ກະລຸນາກວດສອບລາຍການສິນຄ້າ, ຈຳນວນເງິນ ແລະ ຊ່ອງທາງການຊຳລະໃຫ້ແນ່ໃຈກ່ອນກົດຢືນຢັນ. ຫຼັງກົດຢືນຢັນລະບົບຈະບັນທຶກບັນຊີ ແລະ ແຈ້ງສະຖານະຊຳລະແລ້ວຂຶ້ນຈໍທີ 2 ທັນທີ.
+            {settlementMode === 'credit_debt'
+              ? 'ລາຍການນີ້ຈະຖືກບັນທຶກເປັນຍອດຕິດໜີ້ຄ້າງຊຳລະ (ຍັງບໍ່ລົງເປັນລາຍຮັບຈົນກວ່າຈະມາຊຳລະ) ແລະ ສະແດງໃນໜ້າຫຼັກ + ບັນຊີຕິດໜີ້ທັນທີ.'
+              : 'ກະລຸນາກວດສອບລາຍການສິນຄ້າ, ຈຳນວນເງິນ ແລະ ຊ່ອງທາງການຊຳລະໃຫ້ແນ່ໃຈກ່ອນກົດຢືນຢັນ. ຫຼັງກົດຢືນຢັນລະບົບຈະບັນທຶກບັນຊີ ແລະ ແຈ້ງສະຖານະຊຳລະແລ້ວຂຶ້ນຈໍທີ 2 ທັນທີ.'}
           </div>
 
           <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1.5">
@@ -1492,8 +1655,10 @@ export function CustomerBillingHubModal({
             </div>
             <div className="flex items-center justify-between">
               <span className="text-slate-500">ຮູບແບບການຊຳລະ:</span>
-              <span className="font-bold text-teal-900">
-                {customerType === 'guest' && settlementMode === 'charge_to_room'
+              <span className={`font-bold ${settlementMode === 'credit_debt' ? 'text-rose-700' : 'text-teal-900'}`}>
+                {settlementMode === 'credit_debt'
+                  ? 'ບັນທຶກຕິດໜີ້ (ຈ່າຍນຳຫຼັງ)'
+                  : customerType === 'guest' && settlementMode === 'charge_to_room'
                   ? `ລົງບິນຫ້ອງ ${selectedBooking?.roomNumber || ''} (ຈ່າຍຕອນ Check-Out)`
                   : `ຊຳລະທັນທີ · ${PAYMENT_METHOD_LABELS[paymentMethod]}`}
               </span>
@@ -1538,7 +1703,7 @@ export function CustomerBillingHubModal({
               </div>
             )}
             <div className="flex justify-between items-center pt-2 border-t border-teal-200 text-sm font-extrabold text-teal-950">
-              <span>ຍອດສຸດທິທີ່ຕ້ອງຮັບ:</span>
+              <span>{settlementMode === 'credit_debt' ? 'ຍອດຕິດໜີ້ທັງໝົດ:' : 'ຍອດສຸດທິທີ່ຕ້ອງຮັບ:'}</span>
               <span className="text-lg font-mono tabular-nums">
                 {formatMoney(totalAmount, currency)}
               </span>
@@ -1558,12 +1723,18 @@ export function CustomerBillingHubModal({
               type="button"
               disabled={savingSale}
               onClick={() => void handleConfirmMinimartSale()}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white font-bold shadow-xs cursor-pointer"
+              className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl disabled:opacity-60 text-white font-bold shadow-xs cursor-pointer ${
+                settlementMode === 'credit_debt'
+                  ? 'bg-rose-600 hover:bg-rose-700'
+                  : 'bg-teal-700 hover:bg-teal-800'
+              }`}
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>
                 {savingSale
                   ? 'ກຳລັງບັນທຶກ...'
+                  : settlementMode === 'credit_debt'
+                  ? 'ຢືນຢັນບັນທຶກຕິດໜີ້'
                   : customerType === 'guest' && settlementMode === 'charge_to_room'
                   ? 'ຢືນຢັນລົງບິນຫ້ອງທັນທີ'
                   : 'ຢືນຢັນຮັບເງິນ & ບັນທຶກ'}

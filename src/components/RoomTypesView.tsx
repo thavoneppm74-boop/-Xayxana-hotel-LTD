@@ -165,7 +165,10 @@ export function RoomTypesView({
     });
   }, [uid, meetingHalls.length, unseededHallCount, savedHallCodeSet, staffUids]);
 
+  const [saveError, setSaveError] = useState<string | null>(null);
+
   function openCreateModal() {
+    setSaveError(null);
     setEditingItem(null);
     setCode('');
     setName('');
@@ -199,6 +202,7 @@ export function RoomTypesView({
     e.preventDefault();
     if (!name.trim()) return;
     setBusy(true);
+    setSaveError(null);
     try {
       const existingDoc = roomTypes.find((rt) => (rt.code || rt.id) === (editingItem?.code || code));
       const fallbackCode =
@@ -220,6 +224,8 @@ export function RoomTypesView({
         existing: existingDoc ?? null,
       });
       setShowModal(false);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'ບໍ່ສາມາດບັນທຶກປະເພດຫ້ອງພັກໄດ້');
     } finally {
       setBusy(false);
     }
@@ -227,12 +233,15 @@ export function RoomTypesView({
 
   async function handleSeedDefaults() {
     setBusy(true);
+    setSaveError(null);
     try {
       await seedDefaultRoomTypes({
         existingCodes: Array.from(savedCodeSet),
         uid,
         staffUids,
       });
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'ບໍ່ສາມາດບັນທຶກປະເພດມາດຕະຖານໄດ້');
     } finally {
       setBusy(false);
     }
@@ -270,6 +279,7 @@ export function RoomTypesView({
     e.preventDefault();
     if (!hallName.trim()) return;
     setBusy(true);
+    setSaveError(null);
     try {
       const existingDoc = meetingHalls.find(
         (mh) => (mh.code || mh.id) === (editingHall?.code || hallCode)
@@ -293,6 +303,8 @@ export function RoomTypesView({
         existing: existingDoc ?? null,
       });
       setShowHallModal(false);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'ບໍ່ສາມາດບັນທຶກຂໍ້ມູນຫ້ອງປະຊຸມໄດ້');
     } finally {
       setBusy(false);
     }
@@ -300,6 +312,18 @@ export function RoomTypesView({
 
   return (
     <div className="space-y-6">
+      {saveError && (
+        <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800 flex items-center justify-between gap-3">
+          <span>{saveError}</span>
+          <button
+            type="button"
+            onClick={() => setSaveError(null)}
+            className="text-rose-700 hover:text-rose-950 font-semibold shrink-0 cursor-pointer"
+          >
+            ປິດ
+          </button>
+        </div>
+      )}
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>

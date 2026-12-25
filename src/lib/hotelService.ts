@@ -3041,7 +3041,8 @@ export async function checkOutBookingAndSettle(params: {
     'checked_out';
   const shouldUpdateBooking = !alreadyCheckedOut || settle > 0;
   const shouldResetRoom = Boolean(
-    roomExists &&
+    !alreadyCheckedOut &&
+      roomExists &&
       (!liveRoom?.currentBookingId || liveRoom.currentBookingId === params.booking.id)
   );
 
@@ -3118,7 +3119,8 @@ export async function checkOutBookingAndSettle(params: {
         typeof liveBooking?.mealCharges === 'number' && Number.isFinite(liveBooking.mealCharges)
           ? liveBooking.mealCharges
           : params.booking.mealCharges ?? 0;
-      const unpaidMealPool = clampNum(mealPoolSource, 0, settle);
+      const alreadyPaidMeal = clampNum(livePaid, 0, mealPoolSource);
+      const unpaidMealPool = clampNum(Math.max(0, mealPoolSource - alreadyPaidMeal), 0, settle);
       const roomPortion = clampNum(Math.max(0, settle - unpaidMealPool), 0, 10000000000);
       const todayStr = getTodayISO();
 
@@ -3389,6 +3391,189 @@ export async function checkOutBookingAndSettle(params: {
     } catch {
       // Non-blocking: alert creation failure must not block Check-Out
     }
+  }
+}
+
+export async function settleBookingDebtPayment(params: {
+  booking: Booking;
+  paymentAmount: number;
+  paymentMethod: PaymentMethod;
+  note?: string;
+  uid: string;
+  userName: string;
+  staffUids: string[];
+}): Promise<void> {
+  const actorUid = auth.currentUser?.uid || params.uid || '';
+  const isBootstrappedUser =
+    auth.currentUser?.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+  const safePaymentMethod: PaymentMethod = (['cash', 'bank_transfer', 'card'] as const).includes(
+    params.paymentMethod
+  )
+    ? params.paymentMethod
+    : 'cash';
+
+  const bookingSnap = await getDoc(doc(db, 'bookings', params.booking.id)).catch(() => null);
+  const bookingExists = Boolean(bookingSnap?.exists());
+  const liveBooking = bookingExists && bookingSnap
+    ? (bookingSnap.data() as Record<string, unknown>)
+    : null;
+
+  const livePaid =
+    typeof liveBooking?.paidAmount === 'number' && Number.isFinite(liveBooking.paidAmount)
+      ? liveBooking.paidAmount
+      : params.booking.paidAmount;
+  const liveTotal =
+    typeof liveBooking?.totalAmount === 'number' && Number.isFinite(liveBooking.totalAmount)
+      ? liveBooking.totalAmount
+      : params.booking.totalAmount;
+
+  const remainingDebt = Math.max(0, liveTotal - livePaid);
+  const pay = clampNum(Math.min(params.paymentAmount, remainingDebt > 0 ? remainingDebt : params.paymentAmount), 0, 10000000000);
+  if (pay <= 0) return;
+
+  const newPaid = clampNum(livePaid + pay, 0, 10000000000);
+  const safeStaff = sanitizeStaffUids(params.staffUids);
+  const safeRef = clampStr(params.booking.bookingCode, 60);
+  const healPatch = liveBooking
+    ? buildBookingSelfHealPatch(liveBooking, params.booking, isBootstrappedUser, safeStaff)
+    : {};
+
+  const bookingPayload: Record<string, unknown> = {
+    ...healPatch,
+    paidAmount: newPaid,
+    updatedAt: serverTimestamp(),
+  };
+
+  const mealPoolSource =
+    typeof liveBooking?.mealCharges === 'number' && Number.isFinite(liveBooking.mealCharges)
+      ? liveBooking.mealCharges
+      : params.booking.mealCharges ?? 0;
+  const alreadyPaidMeal = clampNum(livePaid, 0, mealPoolSource);
+  const unpaidMealPool = clampNum(Math.max(0, mealPoolSource - alreadyPaidMeal), 0, pay);
+  const roomPortion = clampNum(Math.max(0, pay - unpaidMealPool), 0, 10000000000);
+  const todayStr = getTodayISO();
+  const customNote = clampStr(params.note, 100);
+  const noteSuffix = customNote ? ` · ${customNote}` : '';
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'bookings', params.booking.id), bookingPayload);
+
+  if (unpaidMealPool > 0) {
+    const mealTxId = makeDocId('tx_meal');
+    batch.set(doc(db, 'transactions', mealTxId), {
+      type: 'income' as TransactionType,
+      category: 'breakfast_dining' as TransactionCategory,
+      amount: unpaidMealPool,
+      date: todayStr,
+      description: clampStr(
+        `ຊຳລະໜີ້ຄ້າງ (ຄ່າອາຫານ) ຫ້ອງ ${params.booking.roomNumber} (${params.booking.guestName}) [${params.booking.bookingCode}]${noteSuffix}`,
+        300,
+        'Booking meal debt payment'
+      ),
+      paymentMethod: safePaymentMethod,
+      bookingId: params.booking.id,
+      roomNumber: clampStr(params.booking.roomNumber, 20),
+      floorNumber: clampInt(params.booking.floorNumber, 0, 50),
+      referenceNo: safeRef,
+      buildingId: resolveRecordBuildingId(params.booking.buildingId),
+      staffUids: safeStaff,
+      createdByUid: actorUid,
+      createdByName: clampStr(params.userName, 120, 'Staff'),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  if (roomPortion > 0) {
+    const roomTxId = makeDocId('tx');
+    batch.set(doc(db, 'transactions', roomTxId), {
+      type: 'income' as TransactionType,
+      category: 'room_charge' as TransactionCategory,
+      amount: roomPortion,
+      date: todayStr,
+      description: clampStr(
+        `ຊຳລະໜີ້ຄ້າງຫ້ອງ ${params.booking.roomNumber} (${params.booking.guestName}) [${params.booking.bookingCode}]${noteSuffix}`,
+        300,
+        'Booking debt payment'
+      ),
+      paymentMethod: safePaymentMethod,
+      bookingId: params.booking.id,
+      roomNumber: clampStr(params.booking.roomNumber, 20),
+      floorNumber: clampInt(params.booking.floorNumber, 0, 50),
+      referenceNo: safeRef,
+      buildingId: resolveRecordBuildingId(params.booking.buildingId),
+      staffUids: safeStaff,
+      createdByUid: actorUid,
+      createdByName: clampStr(params.userName, 120, 'Staff'),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      await updateDoc(doc(db, 'bookings', params.booking.id), bookingPayload).catch((bkErr) =>
+        retryOrThrowBookingUpdateError(
+          'settleBookingDebtPayment',
+          params.booking.id,
+          bookingPayload,
+          bkErr,
+          params.booking
+        )
+      );
+      if (unpaidMealPool > 0) {
+        await setDoc(doc(db, 'transactions', makeDocId('tx_meal')), {
+          type: 'income' as TransactionType,
+          category: 'breakfast_dining' as TransactionCategory,
+          amount: unpaidMealPool,
+          date: todayStr,
+          description: clampStr(
+            `ຊຳລະໜີ້ຄ້າງ (ຄ່າອາຫານ) ຫ້ອງ ${params.booking.roomNumber} (${params.booking.guestName}) [${params.booking.bookingCode}]${noteSuffix}`,
+            300,
+            'Booking meal debt payment'
+          ),
+          paymentMethod: safePaymentMethod,
+          bookingId: params.booking.id,
+          roomNumber: clampStr(params.booking.roomNumber, 20),
+          floorNumber: clampInt(params.booking.floorNumber, 0, 50),
+          referenceNo: safeRef,
+          buildingId: resolveRecordBuildingId(params.booking.buildingId),
+          staffUids: safeStaff,
+          createdByUid: actorUid,
+          createdByName: clampStr(params.userName, 120, 'Staff'),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      if (roomPortion > 0) {
+        await setDoc(doc(db, 'transactions', makeDocId('tx')), {
+          type: 'income' as TransactionType,
+          category: 'room_charge' as TransactionCategory,
+          amount: roomPortion,
+          date: todayStr,
+          description: clampStr(
+            `ຊຳລະໜີ້ຄ້າງຫ້ອງ ${params.booking.roomNumber} (${params.booking.guestName}) [${params.booking.bookingCode}]${noteSuffix}`,
+            300,
+            'Booking debt payment'
+          ),
+          paymentMethod: safePaymentMethod,
+          bookingId: params.booking.id,
+          roomNumber: clampStr(params.booking.roomNumber, 20),
+          floorNumber: clampInt(params.booking.floorNumber, 0, 50),
+          referenceNo: safeRef,
+          buildingId: resolveRecordBuildingId(params.booking.buildingId),
+          staffUids: safeStaff,
+          createdByUid: actorUid,
+          createdByName: clampStr(params.userName, 120, 'Staff'),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      return;
+    }
+    handleFirestoreError(err, OperationType.UPDATE, `bookings/${params.booking.id}`);
   }
 }
 
@@ -5115,6 +5300,7 @@ export async function createHotelOperationWithSync(params: {
   discountAmount?: number;
   onlineMeetingRequestId?: string;
   extraServices?: string[];
+  buildingId?: string;
   notes: string;
   uid: string;
   userName: string;
@@ -5146,6 +5332,7 @@ export async function createHotelOperationWithSync(params: {
   const safeGuests = clampInt(params.guestsCount, 0, 5000);
   const safeLoc = clampStr(params.locationOrRoom, 100);
   const safeTitle = clampStr(params.title, 200, 'ລາຍການບໍລິການ');
+  const resolvedBuildingId = params.buildingId ? resolveRecordBuildingId(params.buildingId) : '';
 
   let linkedTransactionId = '';
   const batch = writeBatch(db);
@@ -5164,6 +5351,7 @@ export async function createHotelOperationWithSync(params: {
         roomNumber: clampStr(safeLoc, 20),
         floorNumber: 0,
         referenceNo: opId.slice(0, 14),
+        buildingId: resolveRecordBuildingId(params.buildingId),
         staffUids: safeStaff,
         createdByUid: params.uid,
         createdByName: clampStr(params.userName, 120, 'Admin'),
@@ -5173,8 +5361,17 @@ export async function createHotelOperationWithSync(params: {
     } else if (params.kind !== 'maintenance' && safePaid > 0) {
       linkedTransactionId = makeDocId('tx');
       const txCategory: TransactionCategory =
-        params.kind === 'meeting_rental' ? 'meeting_rental' : 'breakfast_dining';
-      const prefix = params.kind === 'meeting_rental' ? 'ຫ້ອງປະຊຸມ/ການເຊົ່າ' : 'ຫ້ອງອາຫານ/ອາຫານເຊົ້າ';
+        params.kind === 'meeting_rental'
+          ? 'meeting_rental'
+          : params.kind === 'minimart_debt'
+          ? 'fnb'
+          : 'breakfast_dining';
+      const prefix =
+        params.kind === 'meeting_rental'
+          ? 'ຫ້ອງປະຊຸມ/ການເຊົ່າ'
+          : params.kind === 'minimart_debt'
+          ? 'ຊຳລະໜີ້ມິນິມາກ'
+          : 'ຫ້ອງອາຫານ/ອາຫານເຊົ້າ';
       batch.set(doc(db, 'transactions', linkedTransactionId), {
         type: 'income' as TransactionType,
         category: txCategory,
@@ -5186,6 +5383,7 @@ export async function createHotelOperationWithSync(params: {
         roomNumber: clampStr(safeLoc, 20),
         floorNumber: 0,
         referenceNo: opId.slice(0, 14),
+        buildingId: resolveRecordBuildingId(params.buildingId),
         staffUids: safeStaff,
         createdByUid: params.uid,
         createdByName: clampStr(params.userName, 120, 'Admin'),
@@ -5197,6 +5395,7 @@ export async function createHotelOperationWithSync(params: {
 
   batch.set(doc(db, 'hotelOperations', opId), {
     kind: params.kind,
+    ...(resolvedBuildingId ? { buildingId: resolvedBuildingId } : {}),
     title: safeTitle,
     locationOrRoom: safeLoc,
     date: safeDate,
@@ -5484,18 +5683,24 @@ export async function updateHotelOperationWithSync(
   if (delta > 0 && op.kind !== 'maintenance' && actor) {
     const txId = makeDocId('tx');
     const txCategory: TransactionCategory =
-      op.kind === 'meeting_rental' ? 'meeting_rental' : 'breakfast_dining';
+      op.kind === 'meeting_rental'
+        ? 'meeting_rental'
+        : op.kind === 'minimart_debt'
+        ? 'fnb'
+        : 'breakfast_dining';
+    const descPrefix = op.kind === 'minimart_debt' ? 'ຊຳລະໜີ້ມິນິມາກ' : 'ຊຳລະເພີ່ມ';
     batch.set(doc(db, 'transactions', txId), {
       type: 'income' as TransactionType,
       category: txCategory,
       amount: delta,
       date: getTodayISO(),
-      description: clampStr(`ຊຳລະເພີ່ມ (${nextTitle}) · ${op.customerOrAssignee}`, 300),
+      description: clampStr(`${descPrefix} (${nextTitle}) · ${op.customerOrAssignee}`, 300),
       paymentMethod: nextMethod,
       bookingId: '',
       roomNumber: clampStr(nextLoc, 20),
       floorNumber: 0,
       referenceNo: op.id.slice(0, 14),
+      buildingId: resolveRecordBuildingId(op.buildingId),
       staffUids: sanitizeStaffUids(actor.staffUids),
       createdByUid: actor.uid,
       createdByName: clampStr(actor.userName, 120, 'Admin'),
